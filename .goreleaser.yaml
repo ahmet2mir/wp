@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# GoReleaser configuration: https://goreleaser.com
+# Local check:    make release-check
+# Local build:    make snapshot   (all platforms in dist/, nothing published)
+# Release:        semantic-release creates the vX.Y.Z tag and the GitHub
+#                 release on push to main (.github/workflows/release.yml),
+#                 then GoReleaser uploads the archives to it.
+version: 2
+
+project_name: wp
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: wp
+    main: .
+    binary: wp
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/ahmet2mir/wp/internal/cli.Version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: wp
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    # wp_1.2.3_linux_amd64.tar.gz, wp_1.2.3_darwin_arm64.tar.gz, wp_1.2.3_windows_amd64.zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - examples/**/*
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+# semantic-release creates the GitHub release and its notes; GoReleaser
+# only uploads the archives to it.
+changelog:
+  disable: true
+
+release:
+  mode: keep-existing

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -47,8 +46,8 @@ A program cannot change the directory of the shell that started it, so:
         eval "$(wp shell)"        # in ~/.bashrc or ~/.zshrc
         wp o infrapi
 
-  - without it, wp open starts a sub-shell ($SHELL) in the workspace;
-    "exit" comes back.
+  - without it, wp open starts a sub-shell in the workspace ($SHELL;
+    pwsh, powershell or cmd on Windows); "exit" comes back.
 
   wp o .                    # the root of the current workspace
   wp o infrapi --path       # only print the directory
@@ -68,13 +67,9 @@ To run the agent there instead, use wp oa (wp open-agent).`,
 				fmt.Println(wsDir)
 				return nil
 			}
-			sh := os.Getenv("SHELL")
-			if sh == "" {
-				sh = "/bin/sh"
-			}
 			fmt.Fprintf(os.Stderr, "%s sub-shell in %s, exit to come back %s\n",
-				blue("»"), wsDir, dim(`(real cd: eval "$(wp shell)")`))
-			return execIn(wsDir, []string{sh})
+				blue("»"), wsDir, dim("(real cd: see wp shell --help)"))
+			return execIn(wsDir, defaultShell())
 		},
 	}
 	cmd.Flags().BoolVar(&pathOnly, "path", false, "print the workspace directory (used by the wp shell function)")
@@ -187,7 +182,7 @@ func execIn(dir string, argv []string) error {
 		"WP_WORKSPACE="+dir,
 		"PWD="+dir,
 	)
-	return syscall.Exec(bin, argv, env)
+	return replaceProcess(bin, argv, env)
 }
 
 // agentCommand resolves the command to run, see openAgentLong.

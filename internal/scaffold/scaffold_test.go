@@ -3,6 +3,7 @@ package scaffold
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -62,7 +63,7 @@ questions:
 	assertFile(t, filepath.Join(dst, "tls.conf"), "tls on\n")
 	assertFile(t, filepath.Join(dst, "raw/keep.yaml"), "raw [[ .Name ]] {{ x }}\n")
 	assertFile(t, filepath.Join(dst, "my_app/large"), "LARGE")
-	if info, _ := os.Stat(filepath.Join(dst, "bin/run")); info.Mode()&0o111 == 0 {
+	if info, _ := os.Stat(filepath.Join(dst, "bin/run")); runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
 		t.Error("bin/run should be executable")
 	}
 

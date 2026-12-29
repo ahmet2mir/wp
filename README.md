@@ -30,9 +30,81 @@ instructions:
 
 ## Install
 
+With [bin](https://github.com/marcosnils/bin), which picks the right release
+asset and keeps it up to date (`bin update`):
+
 ```sh
-make install          # ~/.local/bin/wp
-source <(wp completion bash)
+bin install github.com/ahmet2mir/wp
+```
+
+With the install script (latest release, checksum verified), on Linux and
+macOS:
+
+```sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ahmet2mir/wp/main/install.sh)"
+```
+
+on Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/ahmet2mir/wp/main/install.ps1 | iex"
+```
+
+Both scripts read `VERSION` (e.g. `1.0.0`, default: latest) and
+`INSTALL_DIR`. Defaults: `/usr/local/bin` (sudo if needed) on Linux and
+macOS; `%LOCALAPPDATA%\Programs\wp` on Windows, added to the user `PATH`.
+Examples:
+
+```sh
+INSTALL_DIR=~/.local/bin bash -c "$(curl -fsSL https://raw.githubusercontent.com/ahmet2mir/wp/main/install.sh)"
+```
+
+```powershell
+$env:VERSION = '1.0.0'; irm https://raw.githubusercontent.com/ahmet2mir/wp/main/install.ps1 | iex
+```
+
+With Go:
+
+```sh
+go install github.com/ahmet2mir/wp@latest
+```
+
+Manually from the [releases](https://github.com/ahmet2mir/wp/releases):
+
+```sh
+VERSION=1.0.0
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+curl -fsSL "https://github.com/ahmet2mir/wp/releases/download/v${VERSION}/wp_${VERSION}_${OS}_${ARCH}.tar.gz" \
+  | tar -xz wp
+sudo install wp /usr/local/bin/
+wp --version
+```
+
+On Windows, download the `windows_amd64.zip` or `windows_arm64.zip` archive.
+On macOS, the binaries are not signed: one downloaded with a browser needs
+`xattr -d com.apple.quarantine ./wp` once (bin, the script, curl and Go
+are not affected).
+
+From a clone: `make install` (`~/.local/bin/wp`).
+
+Then the shell integration (completion, and a real `cd` for `wp o`):
+
+```sh
+# ~/.bashrc or ~/.zshrc
+source <(wp completion bash)          # or: wp completion zsh
+eval "$(wp shell)"
+```
+
+```powershell
+# $PROFILE
+wp completion powershell | Out-String | Invoke-Expression
+Invoke-Expression (& wp shell powershell | Out-String)
+```
+
+### Setup
+
+```sh
 wp config init        # commented ~/.config/wp/config.yaml, nothing active
 ```
 
@@ -98,14 +170,9 @@ warn otherwise, and `wp add` refuses to use it.
 ### Shell integration
 
 A program cannot change the directory of its parent shell: without help
-`wp o <project>` starts a sub-shell in the workspace. Add the `wp`
-function to your shell rc for a real `cd`:
-
-```sh
-# ~/.bashrc or ~/.zshrc
-eval "$(wp shell)"
-source <(wp completion bash)     # also completes the function
-```
+`wp o <project>` starts a sub-shell in the workspace (`$SHELL`; `pwsh`,
+`powershell` or `cmd` on Windows). The `wp` function printed by `wp shell`
+(bash/zsh) or `wp shell powershell` makes it a real `cd`, see Install.
 
 `wp o` replaces `:p`, `wp oa` replaces `:pc`, and
 `wp init <project> && wp oa <project>` replaces `:pcn`.
@@ -122,7 +189,7 @@ source <(wp completion bash)     # also completes the function
 | `wp sync` | Fast-forward the workspace, clone missing submodules on their branch, fetch and fast-forward clean repositories. Never resets anything. |
 | `wp open <project>` / `wp o` | Go to the project workspace: a real `cd` with the `wp shell` function, a sub-shell otherwise. `--path` prints the directory. |
 | `wp open-agent <project>` / `wp oa` | `cd` into the workspace and `exec` the agent (`claude` by default, see configuration), after a one-line `wp check` summary. |
-| `wp shell` | Print the bash/zsh `wp` function that makes `wp o` change the current directory. |
+| `wp shell [bash\|zsh\|powershell]` | Print the `wp` function that makes `wp o` change the current directory (default: powershell on Windows, bash elsewhere). |
 | `wp projects` | List the projects of the root directory. |
 | `wp deps [repo...]` | Update dependencies per technology: Go (`go get -u -t ./...`, `go mod tidy`, `go mod vendor` when vendored) for every `go.mod`. `--check` lists updates, `--patch`, `--test`. Writes the commit message to `.commits/<repo>.txt` (or appends to the pending one; `--no-message`). Skips modules whose `go.mod`/`go.sum` are dirty. |
 | `wp commit [repo...]` / `wp c` | For each message in `.commits/`: `git add -A`, `git commit -F`, then remove the message (kept on failure). In a repository: that one only (like `git cmi`); at the root: all, the workspace last. `-n` lists, `-e` edits. |
@@ -312,7 +379,15 @@ takes every default (also when stdin is not a terminal).
 
 ```sh
 make test lint build
+make snapshot          # goreleaser: every platform in dist/, nothing published
 ```
+
+Releases are automatic, from the conventional commits: on every push to
+`main`, [semantic-release](https://semantic-release.gitbook.io) computes the
+next version (`fix:` patch, `feat:` minor, `!` or `BREAKING CHANGE:`
+major), creates the `vX.Y.Z` tag and the GitHub release with its notes,
+then GoReleaser uploads the archives (linux, darwin, windows × amd64,
+arm64) and `checksums.txt` to it. CI tests on Linux, macOS and Windows.
 
 ## License
 

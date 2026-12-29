@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -18,7 +19,12 @@ func isolateGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	// An empty file rather than os.DevNull: NUL is not a file for git on Windows.
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(global, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "protocol.file.allow")
@@ -54,11 +60,24 @@ func examplesRegistry(t *testing.T) *scaffold.Registry {
 	return &scaffold.Registry{Sources: []scaffold.Source{src}}
 }
 
+// yamlQuote single-quotes s for YAML (Windows paths hold backslashes and a
+// drive colon).
+func yamlQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// fileURL is a file:// URL for a local path, file:///D:/x on Windows.
+func fileURL(p string) string {
+	u := filepath.ToSlash(p)
+	if !strings.HasPrefix(u, "/") {
+		u = "/" + u
+	}
+	return "file://" + u
+}
+
 // userConfig writes the test user configuration: the example templates and
 // kinds, plus extra YAML (which may override them).
 func userConfig(t *testing.T, extra string) {
 	t.Helper()
-	content := `template_dirs: [` + examplesDir(t) + `]
+	content := `template_dirs: [` + yamlQuote(examplesDir(t)) + `]
 init:
   dirs: [config, private, tests, trash]
   template: workspace
@@ -153,7 +172,7 @@ func TestWorkflow(t *testing.T) {
 	sh(t, seed, "git", "commit", "-qm", "init")
 	sh(t, seed, "git", "push", "-q", "origin", "main")
 
-	userConfig(t, "remote: "+remotes+"/{name}.git\n")
+	userConfig(t, "remote: "+yamlQuote(filepath.ToSlash(remotes)+"/{name}.git")+"\n")
 	project := filepath.Join(tmp, "demo")
 	if err := run(t, tmp, "init", project, "-y"); err != nil {
 		t.Fatal(err)
@@ -165,7 +184,7 @@ func TestWorkflow(t *testing.T) {
 		}
 	}
 
-	if err := run(t, ws, "add", "code", "lib", "--url", filepath.Join(remotes, "lib.git")); err != nil {
+	if err := run(t, ws, "add", "code", "lib", "--url", filepath.ToSlash(filepath.Join(remotes, "lib.git"))); err != nil {
 		t.Fatal(err)
 	}
 	if err := run(t, ws, "add", "chart", "gw", "-y"); err != nil {
@@ -176,7 +195,7 @@ func TestWorkflow(t *testing.T) {
 	}
 
 	// An orphan clone is an error until adopted.
-	sh(t, ws, "git", "clone", "-q", filepath.Join(remotes, "lib.git"), "deploy/images/orphan")
+	sh(t, ws, "git", "clone", "-q", filepath.ToSlash(filepath.Join(remotes, "lib.git")), "deploy/images/orphan")
 	w, err := workspace.LoadAt(ws)
 	if err != nil {
 		t.Fatal(err)
@@ -304,7 +323,7 @@ func TestCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws := filepath.Join(project, "workspace")
-	if err := run(t, ws, "add", "chart", "gw", "-y", "--remote", filepath.Join(tmp, "gw.git")); err != nil {
+	if err := run(t, ws, "add", "chart", "gw", "-y", "--remote", filepath.ToSlash(filepath.Join(tmp, "gw.git"))); err != nil {
 		t.Fatal(err)
 	}
 	gw := filepath.Join(ws, "deploy/charts/gw")
@@ -366,6 +385,9 @@ func TestOpenPathAndShellFunction(t *testing.T) {
 	}
 
 	// The shell function must cd with `wp o` and pass other commands through.
+	if runtime.GOOS == "windows" {
+		t.Skip("the bash function is for bash/zsh (Git Bash paths differ)")
+	}
 	bash, err := exec.LookPath("bash")
 	if err != nil {
 		t.Skip("bash not installed")
@@ -411,7 +433,7 @@ func TestMv(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(ws, "ci")); err != nil {
 		t.Fatal(err)
 	}
-	sh(t, ws, "git", "submodule", "add", "-q", remote, "ci")
+	sh(t, ws, "git", "submodule", "add", "-q", filepath.ToSlash(remote), "ci")
 	sh(t, ws, "git", "add", "-A")
 	sh(t, ws, "git", "commit", "-qm", "init")
 
@@ -516,8 +538,8 @@ func TestRemoteTemplate(t *testing.T) {
 	sh(t, repo, "git", "commit", "-qm", "v1")
 	sh(t, repo, "git", "tag", "v1")
 
-	src := "git::file://" + filepath.ToSlash(repo) + "//svc?ref=v1"
-	main := "git::file://" + filepath.ToSlash(repo) + "//svc"
+	src := "git::" + fileURL(repo) + "//svc?ref=v1"
+	main := "git::" + fileURL(repo) + "//svc"
 	userConfig(t, "  svc: {path: services, template: \""+src+"\"}\n  latest: {path: latest, template: \""+main+"\"}\n")
 	if err := run(t, tmp, "init", filepath.Join(tmp, "demo"), "-y"); err != nil {
 		t.Fatal(err)
@@ -563,7 +585,7 @@ func TestRemoteTemplate(t *testing.T) {
 	}
 
 	// The whole repository as a template: its .git is never copied.
-	whole := "git::file://" + filepath.ToSlash(repo)
+	whole := "git::" + fileURL(repo)
 	if err := run(t, ws, "add", "svc", "full", "-t", whole, "--no-remote"); err != nil {
 		t.Fatal(err)
 	}

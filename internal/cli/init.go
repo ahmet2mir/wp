@@ -174,7 +174,7 @@ func resolveProjectDir(args []string, root string) (string, error) {
 		default:
 			return "", fmt.Errorf("%s is not a project (no workspace/ directory): give a name, e.g. wp init my-project", cwd)
 		}
-	case strings.ContainsRune(args[0], os.PathSeparator) || strings.HasPrefix(args[0], "."):
+	case strings.ContainsAny(args[0], `/\`) || strings.HasPrefix(args[0], "."):
 		dir = args[0]
 	default:
 		if err := validName(args[0]); err != nil {

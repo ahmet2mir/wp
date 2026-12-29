@@ -1,0 +1,3 @@
+# Templates and tests compare exact text: keep LF everywhere.
+* text=auto eol=lf
+*.png binary

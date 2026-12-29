@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -102,14 +103,15 @@ func newConfigCmd() *cobra.Command {
 					return err
 				}
 			}
-			editor := os.Getenv("VISUAL")
-			if editor == "" {
-				editor = os.Getenv("EDITOR")
+			editor := strings.Fields(os.Getenv("VISUAL"))
+			if len(editor) == 0 {
+				editor = strings.Fields(os.Getenv("EDITOR"))
 			}
-			if editor == "" {
-				editor = "vi"
+			if len(editor) == 0 {
+				editor = []string{defaultEditor()}
 			}
-			c := exec.Command("sh", "-c", editor+` "$1"`, "editor", path)
+			// "code -w" style values: the first field is the program.
+			c := exec.Command(editor[0], append(editor[1:], path)...)
 			c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 			if err := c.Run(); err != nil {
 				return err

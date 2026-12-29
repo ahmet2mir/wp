@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -13,8 +14,20 @@ import (
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
-// Version is set at build time with -ldflags "-X ...cli.Version=...".
+// Version is set at build time with -ldflags "-X ...cli.Version=..."
+// (Makefile, GoReleaser); `go install ...@v1.2.3` builds get the module
+// version instead, see version().
 var Version = "dev"
+
+func version() string {
+	if Version != "dev" {
+		return Version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return strings.TrimPrefix(bi.Main.Version, "v")
+	}
+	return Version
+}
 
 type globals struct {
 	dir     string
@@ -48,7 +61,7 @@ eval "$(wp shell)" is in your shell rc), "wp oa <project>" runs the
 agent (claude) there.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		Version:       Version,
+		Version:       version(),
 		PersistentPreRun: func(*cobra.Command, []string) {
 			if g.noColor {
 				colorEnabled = false

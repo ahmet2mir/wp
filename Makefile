@@ -18,3 +18,12 @@ install: build
 
 completion: build
 	@echo 'source <(wp completion bash)   # add to ~/.bashrc'
+
+GORELEASER ?= goreleaser
+
+.PHONY: release-check snapshot
+release-check:
+	$(GORELEASER) check
+
+snapshot:
+	$(GORELEASER) release --snapshot --clean
