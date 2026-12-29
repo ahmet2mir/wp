@@ -858,3 +858,25 @@ func TestProjectFromURL(t *testing.T) {
 		}
 	}
 }
+
+func TestGetWritesManifest(t *testing.T) {
+	isolateGit(t)
+	tmp := t.TempDir()
+	// A plain repository, never initialised with wp.
+	remote := seedRemote(t, tmp, "legacy-workspace")
+	root := filepath.Join(tmp, "projects")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t, tmp, "get", remote, "--root", root); err != nil {
+		t.Fatal(err)
+	}
+	ws := filepath.Join(root, "legacy", "workspace")
+	data, err := os.ReadFile(filepath.Join(ws, ".wp.yaml"))
+	if err != nil || string(data) != "project: legacy\n" {
+		t.Fatalf(".wp.yaml = %q %v", data, err)
+	}
+	if _, err := workspace.Load(filepath.Join(ws, "README")); err != nil {
+		t.Errorf("not recognised as a wp workspace: %v", err)
+	}
+}

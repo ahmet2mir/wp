@@ -28,7 +28,8 @@ func newGetCmd() *cobra.Command {
 		Long: `Clone the git repository of a workspace into <root>/<project>/workspace,
 its submodules, and create the init.dirs of the user configuration next to
 it (config/, private/...). Submodules with a branch in .gitmodules are
-checked out on it, as wp sync does.
+checked out on it, as wp sync does. A repository without .wp.yaml gets
+one ("project: <name>"), so that wp manages it; commit it with wp c.
 
   wp get git@github.com:infrapi/workspace.git          # -> <root>/infrapi
   wp get git@gitlab.example.com:team/ops-workspace.git # -> <root>/ops
@@ -114,11 +115,24 @@ Without a project name, it comes from the URL: the repository name without
 				}
 			}
 
-			if _, err := os.Stat(filepath.Join(wsDir, workspace.ManifestName)); err != nil {
-				fmt.Printf("  %s no %s: not a wp workspace yet (wp init %s makes it one)\n", yellow("warn"), workspace.ManifestName, projectDir)
-			} else if ws, err := workspace.LoadAt(wsDir); err == nil {
-				checkSummary(ws)
+			// The manifest marks the workspace as managed by wp: write it when
+			// the cloned repository has none (left for the user to commit).
+			manifest := filepath.Join(wsDir, workspace.ManifestName)
+			if _, err := os.Stat(manifest); os.IsNotExist(err) {
+				if err := os.WriteFile(manifest, []byte("project: "+name+"\n"), 0o644); err != nil {
+					return err
+				}
+				fmt.Printf("  %s %s (the repository had none: commit it with wp c)\n",
+					green("create"), filepath.Join("workspace", workspace.ManifestName))
 			}
+			ws, err := workspace.LoadAt(wsDir)
+			if err != nil {
+				return err
+			}
+			if _, err := ws.UpdateAgent(); err != nil {
+				return err
+			}
+			checkSummary(ws)
 			fmt.Printf("\nNext:\n  wp o %s\n  wp check\n", name)
 			return nil
 		},
