@@ -157,10 +157,16 @@ func alignSubmoduleName(ws *workspace.Workspace, oldName, rel string) error {
 	if _, err := os.Stat(newModules); err == nil {
 		return fmt.Errorf("%s already exists", newModules)
 	}
+	// Through a temporary name: the new directory may be inside the old one
+	// (modules/ci -> modules/ci/pipelines).
+	tmp := oldModules + ".wp-rename"
+	if err := os.Rename(oldModules, tmp); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(newModules), 0o755); err != nil {
 		return err
 	}
-	if err := os.Rename(oldModules, newModules); err != nil {
+	if err := os.Rename(tmp, newModules); err != nil {
 		return err
 	}
 	// Remove the parents of the old modules directory left empty.

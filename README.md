@@ -126,6 +126,7 @@ wp oa infrapi -a codex   wp oa infrapi -x codex
 wp projects
 
 wp init infrapi                          # ~/workspaces/projects/infrapi ($WP_ROOT)
+wp get git@github.com:infrapi/workspace.git   # or clone an existing workspace
 cd ~/workspaces/projects/infrapi/workspace
 
 wp add code gateway --url git@gitlab.example.com:infrapi/gateway.git   # existing repository
@@ -133,6 +134,7 @@ wp add chart gateway                     # new repository from the template of t
 wp add code tool -t go --set goVersion=1.25 -y
 wp add package gateway --empty           # new, empty repository
 wp mv deploy/chart/gw chart              # move a repository into a kind directory
+wp rename code/old new                   # rename a repository (--url for a new remote)
 wp del old-service                       # remove a repository (checks nothing is lost)
 
 wp check                                 # declared? present? clean? in sync?
@@ -187,6 +189,8 @@ A program cannot change the directory of its parent shell: without help
 | `wp add <kind> <name>` | `--url`: `git submodule add` an existing repository. Otherwise scaffold the kind template (or `-t`, or `--empty`), `git init`, initial commit, set origin from the remote pattern and register the submodule. |
 | `wp mv <repo> <kind>[/<name>]` | Move a submodule into the directory of a kind (`git mv`, `.gitmodules` updated, staged): fixes `layout` warnings. |
 | `wp del <repo>` / `wp rm` | Remove a submodule: `deinit`, `git rm` (staged), its `.git/modules` directory, emptied directories and pending message. Refused when uncommitted, untracked, unpushed work or a stash would be lost (`--force`); asks for confirmation (`-y`); `--keep` only unregisters it; never touches the remote. |
+| `wp rename <repo> <new-name>` | Rename a submodule in its directory: `git mv`, submodule name, `.git/modules` and pending message follow; `--url` sets a new remote URL (`.gitmodules` and origin). |
+| `wp get <url> [project]` | Clone an existing workspace into `<root>/<project>/workspace` with its submodules (on their tracked branch) and the `init.dirs`; the project name comes from the URL (`…/infrapi/workspace.git` → `infrapi`) or `.wp.yaml`. |
 | `wp adopt [path...]` | Register nested plain clones as submodules (`--absorb` moves their `.git` into the workspace). |
 | `wp check` | Like `check-repo`: orphan repositories, missing submodules, URL mismatches, dirty trees, ahead/behind/diverged, no upstream, layout. `--json`, `--strict`. Exit 1 on errors. |
 | `wp sync` | Fast-forward the workspace, clone missing submodules on their branch, fetch and fast-forward clean repositories. Never resets anything. |

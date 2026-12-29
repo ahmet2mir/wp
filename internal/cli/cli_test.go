@@ -451,8 +451,11 @@ func TestMv(t *testing.T) {
 		t.Fatal(err)
 	}
 	repos, _ := w.Repos()
-	if len(repos) != 1 || repos[0].Path != "code/tools" || repos[0].Kind != "code" {
-		t.Fatalf("repos after mv: %+v", repos)
+	if len(repos) != 1 || repos[0].Path != "code/tools" || repos[0].Kind != "code" || repos[0].Name != "code/tools" {
+		t.Fatalf("repos after mv (name follows the path): %+v", repos)
+	}
+	if got := gitOut(t, filepath.Join(ws, "code/tools"), "log", "-1", "--format=%s"); got != "init" {
+		t.Errorf("moved repository broken: %s", got)
 	}
 	if _, err := os.Stat(filepath.Join(ws, "ci/.gitkeep")); err != nil {
 		t.Error("emptied kind directory not kept")
@@ -702,5 +705,156 @@ func TestDel(t *testing.T) {
 	// Without a terminal, -y is required.
 	if err := run(t, ws, "del", "nope"); err == nil {
 		t.Error("unknown repository accepted")
+	}
+}
+
+// seedRemote creates a bare repository with one commit on main.
+func seedRemote(t *testing.T, dir, name string) string {
+	t.Helper()
+	remote := filepath.ToSlash(filepath.Join(dir, name+".git"))
+	sh(t, dir, "git", "init", "-q", "--bare", "-b", "main", remote)
+	seed := filepath.Join(t.TempDir(), name)
+	sh(t, dir, "git", "clone", "-q", remote, seed)
+	if err := os.WriteFile(filepath.Join(seed, "README"), []byte(name+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, seed, "git", "add", ".")
+	sh(t, seed, "git", "commit", "-qm", "init")
+	sh(t, seed, "git", "push", "-q", "origin", "main")
+	return remote
+}
+
+func gitOut(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func TestRename(t *testing.T) {
+	isolateGit(t)
+	tmp := t.TempDir()
+	remote := seedRemote(t, tmp, "old")
+	if err := run(t, tmp, "init", filepath.Join(tmp, "demo"), "-y"); err != nil {
+		t.Fatal(err)
+	}
+	ws := filepath.Join(tmp, "demo", "workspace")
+	if err := run(t, ws, "add", "code", "old", "--url", remote); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, ws, "git", "add", "-A")
+	sh(t, ws, "git", "commit", "-qm", "add old")
+	if err := os.MkdirAll(filepath.Join(ws, ".commits"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, ".commits", "code-old.txt"), []byte("fix: x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	newURL := filepath.ToSlash(filepath.Join(tmp, "new.git"))
+	if err := run(t, ws, "rename", "old", "new", "--url", newURL); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(ws, "code/new")
+	if got := gitOut(t, ws, "config", "--file", ".gitmodules", "submodule.code/new.path"); got != "code/new" {
+		t.Errorf(".gitmodules path = %s", got)
+	}
+	if got := gitOut(t, ws, "config", "--file", ".gitmodules", "submodule.code/new.url"); got != newURL {
+		t.Errorf(".gitmodules url = %s", got)
+	}
+	if got := gitOut(t, repo, "remote", "get-url", "origin"); got != newURL {
+		t.Errorf("origin = %s", got)
+	}
+	if _, err := os.Stat(filepath.Join(ws, ".git/modules/code/new")); err != nil {
+		t.Errorf("modules directory not renamed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(ws, ".git/modules/code/old")); err == nil {
+		t.Error("old modules directory left")
+	}
+	// The repository still works and git sees one clean submodule.
+	if got := gitOut(t, repo, "log", "-1", "--format=%s"); got != "init" {
+		t.Errorf("log = %s", got)
+	}
+	if got := gitOut(t, ws, "submodule", "status"); !strings.Contains(got, "code/new") || strings.HasPrefix(got, "-") {
+		t.Errorf("submodule status = %s", got)
+	}
+	if _, err := os.Stat(filepath.Join(ws, ".commits", "code-new.txt")); err != nil {
+		t.Error("pending message not renamed")
+	}
+	if err := run(t, ws, "rename", "new", "a/b"); err == nil {
+		t.Error("a path accepted as a name")
+	}
+}
+
+func TestGet(t *testing.T) {
+	isolateGit(t)
+	tmp := t.TempDir()
+	lib := seedRemote(t, tmp, "lib")
+
+	// Publish a workspace: <tmp>/infrapi/workspace.git with a submodule on main.
+	if err := os.MkdirAll(filepath.Join(tmp, "infrapi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wsRemote := filepath.ToSlash(filepath.Join(tmp, "infrapi", "workspace.git"))
+	sh(t, tmp, "git", "init", "-q", "--bare", "-b", "main", wsRemote)
+	if err := run(t, tmp, "init", filepath.Join(tmp, "src"), "-y", "--origin", wsRemote); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(tmp, "src", "workspace")
+	if err := run(t, src, "add", "code", "lib", "--url", lib); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, src, "git", "config", "--file", ".gitmodules", "submodule.code/lib.branch", "main")
+	sh(t, src, "git", "add", "-A")
+	sh(t, src, "git", "commit", "-qm", "workspace")
+	sh(t, src, "git", "push", "-q", "origin", "main")
+
+	root := filepath.Join(tmp, "projects")
+	t.Setenv("WP_ROOT", root)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// .wp.yaml says "src": it wins over the name guessed from the URL.
+	if err := run(t, tmp, "get", wsRemote, "--root", root); err != nil {
+		t.Fatal(err)
+	}
+	got := filepath.Join(root, "src", "workspace")
+	if got := gitOut(t, filepath.Join(got, "code/lib"), "branch", "--show-current"); got != "main" {
+		t.Errorf("submodule branch = %q, want main", got)
+	}
+	for _, d := range []string{"config", "private", "tests", "trash"} {
+		if _, err := os.Stat(filepath.Join(root, "src", d)); err != nil {
+			t.Errorf("init dir: %v", err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "infrapi")); err == nil {
+		t.Error("guessed project directory left behind")
+	}
+	// An explicit name wins; an existing project is refused.
+	if err := run(t, tmp, "get", wsRemote, "mine", "--root", root, "--no-submodules"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "mine", "workspace", ".wp.yaml")); err != nil {
+		t.Error(err)
+	}
+	if err := run(t, tmp, "get", wsRemote, "mine", "--root", root); err == nil {
+		t.Error("existing project overwritten")
+	}
+}
+
+func TestProjectFromURL(t *testing.T) {
+	for url, want := range map[string]string{
+		"git@github.com:infrapi/workspace.git":            "infrapi",
+		"https://gitlab.example.com/team/ops-workspace":   "ops",
+		"ssh://git@host:22/group/sub/platform.git":        "platform",
+		"git@gitlab.example.com:a/b/infra_workspace.git/": "infra",
+		"/srv/git/demo/workspace.git":                     "demo",
+		`D:\git\demo\workspace.git`:                       "demo",
+	} {
+		if got := projectFromURL(url); got != want {
+			t.Errorf("projectFromURL(%q) = %q, want %q", url, got, want)
+		}
 	}
 }
