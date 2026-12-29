@@ -1,11 +1,7 @@
-// Package workspace loads the workspace manifest (.wp.yaml) and knows the
-// layout of a project:
-//
-//	<project>/
-//	  config/ private/ tests/ trash/   never shown to agents
-//	  workspace/                        git superproject, agents start here
-//	    .wp.yaml AGENT.md CLAUDE.md
-//	    code/ deploy/{packages,images,charts,puppet}/ ci/ docs/ bin/
+// Package workspace loads the workspace manifest (.wp.yaml) merged with the
+// user configuration. A project is <root>/<project>/workspace/, the git
+// superproject agents start in; everything else (sibling directories, kinds,
+// templates) comes from the configuration.
 package workspace
 
 import (
@@ -24,10 +20,6 @@ import (
 
 // ManifestName is the file that marks the root of a workspace.
 const ManifestName = ".wp.yaml"
-
-// PrivateDirs are the project directories that live next to workspace/ and
-// must never be exposed to agents.
-var PrivateDirs = []string{"config", "private", "tests", "trash"}
 
 // Kind is a family of repositories living in the same directory.
 type Kind struct {
@@ -48,21 +40,6 @@ type Kind struct {
 type Config struct {
 	Project  string `yaml:"project"`
 	Settings `yaml:",inline"`
-}
-
-// DefaultKinds is the layout used when the user configuration defines no kind.
-func DefaultKinds() map[string]Kind {
-	return map[string]Kind{
-		"code":      {Path: "code", Description: "application and library source code"},
-		"deploy":    {Path: "deploy/envs", Template: "deploy", Description: "deployments, one directory per environment"},
-		"package":   {Path: "deploy/packages", Description: "OS packages (rpm, deb)"},
-		"terraform": {Path: "deploy/terraform", Template: "terraform", Description: "Terraform/OpenTofu stacks"},
-		"image":     {Path: "deploy/images", Template: "image", Description: "container images"},
-		"chart":     {Path: "deploy/charts", Template: "chart", Description: "Helm charts"},
-		"puppet":    {Path: "deploy/puppet", Template: "puppet", Description: "Puppet modules and control repos"},
-		"ci":        {Path: "ci", Template: "ci", Description: "CI/CD pipelines and components"},
-		"docs":      {Path: "docs", Template: "docs", Description: "documentation sites"},
-	}
 }
 
 // Workspace is a loaded workspace.

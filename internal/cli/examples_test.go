@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/ahmet2mir/wp/assets"
-	"github.com/ahmet2mir/wp/internal/scaffold"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
@@ -58,19 +57,21 @@ func TestExampleConfigs(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("WP_CONFIG", p)
+	// The default user config written by `wp config init` is comments only.
 	def, err := workspace.LoadUser()
 	if err != nil {
 		t.Errorf("assets/config.yaml: %v", err)
 	}
-	for name, k := range workspace.DefaultKinds() {
-		if got := def.Kinds[name]; got.Path != k.Path || got.Template != k.Template {
-			t.Errorf("assets/config.yaml kind %s = %+v, DefaultKinds = %+v", name, got, k)
-		}
+	if len(def.Kinds) != 0 || def.Init.Template != "" || len(def.Init.Dirs) != 0 || def.Remote != "" {
+		t.Errorf("assets/config.yaml must define no structure: %+v", def)
+	}
+	if user.Init.Template != "workspace" || len(user.Init.Dirs) != 4 || user.AgentFile != "AGENT.md" || user.CommitsDir != ".commits" {
+		t.Errorf("examples/config.yaml init/agent_file/commits_dir: %+v", user)
 	}
 }
 
 func TestExampleTemplate(t *testing.T) {
-	reg := &scaffold.Registry{Sources: []scaffold.Source{{Origin: "builtin", FS: assets.Templates()}}}
+	reg := examplesRegistry(t)
 	tpl, err := reg.Find("terraform")
 	if err != nil {
 		t.Fatal(err)

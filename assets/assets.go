@@ -1,26 +1,12 @@
-// Package assets embeds the built-in templates.
+// Package assets embeds the only file wp ships: the commented user
+// configuration written by `wp config init`. wp embeds no template and no
+// structure; examples live in the examples/ directory of the repository.
 package assets
 
-import (
-	"embed"
-	"io/fs"
-)
-
-//go:embed all:templates
-var templates embed.FS
+import _ "embed"
 
 // UserConfig is the default ~/.config/wp/config.yaml written by
-// `wp config init`.
+// `wp config init`: comments and examples only, nothing active.
 //
 //go:embed config.yaml
 var UserConfig []byte
-
-// Templates returns the built-in templates, one directory per template.
-// "_workspace" is the skeleton rendered by `wp init`.
-func Templates() fs.FS {
-	sub, err := fs.Sub(templates, "templates")
-	if err != nil {
-		panic(err)
-	}
-	return sub
-}

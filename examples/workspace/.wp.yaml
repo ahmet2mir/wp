@@ -34,5 +34,6 @@ kinds:
     description: Helm charts (infrapi flavour)
   gateway:
     path: code/gateways
-    template: go
+    template: git@gitlab.example.com:infra/wp-templates.git//go?ref=v1.0.0   # remote, pinned
+
     description: API gateways

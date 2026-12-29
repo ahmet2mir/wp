@@ -54,7 +54,7 @@ commits.
 				return err
 			}
 			if len(targets) == 0 {
-				fmt.Printf("no prepared message in %s/\n", workspace.CommitDir)
+				fmt.Printf("no prepared message in %s/\n", ws.Config.CommitsDir)
 				return nil
 			}
 			failed := 0

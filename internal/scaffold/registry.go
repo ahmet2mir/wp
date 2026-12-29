@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
@@ -18,6 +19,8 @@ type Source struct {
 // Registry looks templates up in its sources, first match wins.
 type Registry struct {
 	Sources []Source
+	// Update downloads remote templates again instead of using the cache.
+	Update bool
 }
 
 // DirSource returns a Source for dir when it exists.
@@ -40,10 +43,26 @@ func UserDir() string {
 	return filepath.Join(cfg, "wp", "templates")
 }
 
-// Find returns the template named name. A name containing a path separator
-// or starting with "." is read from that directory.
+// Find returns a template:
+//
+//   - a go-getter source (git URL, github.com/..., archive) is downloaded to
+//     the cache, see RemoteSpec;
+//   - ./dir, ../dir, /dir or ~/dir is read from that directory;
+//   - anything else is a name looked up in the sources.
 func (r *Registry) Find(name string) (*Template, error) {
-	if strings.ContainsRune(name, os.PathSeparator) || strings.HasPrefix(name, ".") {
+	if IsRemote(name) {
+		spec := RemoteSpec{Src: name}
+		dir, err := spec.Fetch(context.Background(), r.Update)
+		if err != nil {
+			return nil, err
+		}
+		return Load(spec.Name(), name, os.DirFS(dir))
+	}
+	if strings.HasPrefix(name, ".") || filepath.IsAbs(name) || strings.HasPrefix(name, "~") {
+		if strings.HasPrefix(name, "~") {
+			home, _ := os.UserHomeDir()
+			name = filepath.Join(home, strings.TrimPrefix(name, "~"))
+		}
 		abs, err := filepath.Abs(name)
 		if err != nil {
 			return nil, err

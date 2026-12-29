@@ -29,6 +29,20 @@ type Settings struct {
 	Ignore []string `yaml:"ignore,omitempty"`
 	// Agent is the command `wp oa <project>` (open-agent) runs in the workspace.
 	Agent Command `yaml:"agent,omitempty"`
+	// AgentFile is the file (relative to the workspace) whose wp:repos block
+	// wp keeps up to date with the submodules; empty disables it.
+	AgentFile string `yaml:"agent_file,omitempty"`
+	// CommitsDir holds the prepared commit messages (relative to the
+	// workspace). Default: .commits
+	CommitsDir string `yaml:"commits_dir,omitempty"`
+}
+
+// InitSettings tune `wp init`; user configuration only.
+type InitSettings struct {
+	// Dirs are created next to workspace/ in the project directory.
+	Dirs []string `yaml:"dirs,omitempty"`
+	// Template is rendered into workspace/; empty writes only .wp.yaml.
+	Template string `yaml:"template,omitempty"`
 }
 
 // Command is a command line given in YAML either as a string ("claude -s")
@@ -57,7 +71,9 @@ type UserConfig struct {
 	// Root is the directory holding the projects.
 	Root string `yaml:"root,omitempty"`
 	// Agents are named alternatives: `wp oa <project> -a <name>`.
-	Agents   map[string]Command `yaml:"agents,omitempty"`
+	Agents map[string]Command `yaml:"agents,omitempty"`
+	// Init tunes `wp init`.
+	Init     InitSettings `yaml:"init,omitempty"`
 	Settings `yaml:",inline"`
 }
 
@@ -94,6 +110,11 @@ func LoadUser() (UserConfig, error) {
 	if err := cfg.Settings.normalize(filepath.Dir(p)); err != nil {
 		return cfg, fmt.Errorf("%s: %w", p, err)
 	}
+	for _, d := range cfg.Init.Dirs {
+		if c := path.Clean(filepath.ToSlash(d)); c == "workspace" || c == "." || path.IsAbs(c) || strings.HasPrefix(c, "..") {
+			return cfg, fmt.Errorf("%s: init.dirs: %q must be a directory of the project other than workspace", p, d)
+		}
+	}
 	return cfg, nil
 }
 
@@ -101,6 +122,11 @@ func LoadUser() (UserConfig, error) {
 func (s *Settings) normalize(base string) error {
 	if strings.ContainsAny(s.Remote, " \t\n") {
 		return fmt.Errorf("remote %q: a URL pattern cannot contain spaces", s.Remote)
+	}
+	for _, rel := range []string{s.AgentFile, s.CommitsDir} {
+		if c := path.Clean(filepath.ToSlash(rel)); rel != "" && (path.IsAbs(c) || strings.HasPrefix(c, "..")) {
+			return fmt.Errorf("%q must be inside the workspace", rel)
+		}
 	}
 	for i, d := range s.TemplateDirs {
 		d = ExpandHome(d)
@@ -139,6 +165,12 @@ func Merge(base, over Settings) Settings {
 	if len(over.Agent) > 0 {
 		out.Agent = over.Agent
 	}
+	if over.AgentFile != "" {
+		out.AgentFile = over.AgentFile
+	}
+	if over.CommitsDir != "" {
+		out.CommitsDir = over.CommitsDir
+	}
 	out.TemplateDirs = append(append([]string(nil), over.TemplateDirs...), base.TemplateDirs...)
 	out.Ignore = append(append([]string(nil), over.Ignore...), base.Ignore...)
 	out.Kinds = make(map[string]Kind, len(base.Kinds)+len(over.Kinds))
@@ -151,20 +183,16 @@ func Merge(base, over Settings) Settings {
 	return out
 }
 
-// Defaults are the built-in settings, below the user configuration.
+// Defaults are the tool conventions, below the user configuration. They
+// define no structure: no kind, no template, no agent file.
 func Defaults() Settings {
-	return Settings{Branch: "main", Kinds: DefaultKinds(), Agent: Command{"claude"}}
+	return Settings{Branch: "main", Agent: Command{"claude"}, CommitsDir: ".commits"}
 }
 
 // Effective returns the settings of a workspace whose manifest holds ws:
-// built-in defaults, then the user configuration, then the workspace.
-// A user configuration defining kinds replaces the built-in kinds.
+// tool defaults, then the user configuration, then the workspace.
 func Effective(user Settings, ws Settings) Settings {
-	base := Defaults()
-	if len(user.Kinds) > 0 {
-		base.Kinds = nil
-	}
-	return Merge(Merge(base, user), ws)
+	return Merge(Merge(Defaults(), user), ws)
 }
 
 // ExpandHome expands a leading ~ and environment variables.

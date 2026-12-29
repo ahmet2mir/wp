@@ -49,9 +49,6 @@ kinds:
 	if len(c.Kinds) != 3 || c.Kinds["chart"].Path != "charts" || c.Kinds["code"].Path != "code" {
 		t.Errorf("kinds: %+v", c.Kinds)
 	}
-	if _, ok := c.Kinds["deploy"]; ok {
-		t.Error("user kinds must replace the built-in kinds")
-	}
 	if got := w.RemoteFor("tf", "net"); got != "git@gitlab:infra/tf-net.git" {
 		t.Errorf("kind remote = %s", got)
 	}
@@ -73,8 +70,9 @@ func TestDefaultsWithoutUserConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Config.Branch != "main" || w.Config.Kinds["deploy"].Path != "deploy/envs" || w.Config.Agent[0] != "claude" {
-		t.Errorf("defaults: %+v", w.Config.Settings)
+	c := w.Config
+	if c.Branch != "main" || c.Agent[0] != "claude" || c.CommitsDir != ".commits" || len(c.Kinds) != 0 || c.AgentFile != "" {
+		t.Errorf("defaults must be tool conventions only: %+v", c.Settings)
 	}
 }
 
@@ -89,8 +87,18 @@ func TestInvalidRemote(t *testing.T) {
 	}
 }
 
+func testKinds() map[string]Kind {
+	return map[string]Kind{
+		"code":      {Path: "code"},
+		"chart":     {Path: "deploy/charts"},
+		"ci":        {Path: "ci"},
+		"terraform": {Path: "deploy/terraform"},
+	}
+}
+
 func TestLayoutHint(t *testing.T) {
 	w := &Workspace{Config: Config{Settings: Defaults()}}
+	w.Config.Kinds = testKinds()
 	cases := map[string]string{
 		"deploy/chart/infrapi": "wp mv deploy/chart/infrapi chart (-> deploy/charts/infrapi)",
 		"ci":                   "wp mv ci ci/<name>",
@@ -108,6 +116,7 @@ func TestLayoutHint(t *testing.T) {
 
 func TestRemoteProblems(t *testing.T) {
 	w := &Workspace{Config: Config{Settings: Defaults()}}
+	w.Config.Kinds = testKinds()
 	w.Config.Remote = "git@github.com:infrapi/workspace.git"
 	k := w.Config.Kinds["chart"]
 	k.Remote = "git@github.com:charts/{name}.git"

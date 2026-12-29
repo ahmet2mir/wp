@@ -1,66 +1,60 @@
-# wp user configuration — https://github.com/ahmet2mir/wp
+# wp user configuration: ~/.config/wp/config.yaml ($WP_CONFIG)
+# https://github.com/ahmet2mir/wp
 #
-# Shared by every project. A workspace overrides any of the settings below
-# (remote, branch, template_dirs, kinds, ignore, agent) in its .wp.yaml.
+# wp imposes no structure: the kinds, the templates and what `wp init`
+# creates are all defined here, and each workspace .wp.yaml can override
+# remote, branch, template_dirs, kinds, ignore, agent, agent_file and
+# commits_dir. Everything below is commented out: uncomment what you need.
+# A complete example with templates: examples/ in the wp repository.
+# `wp config` prints the effective result.
 
-# Directory holding the projects ($WP_ROOT wins).
-root: ~/workspaces/projects
+# Directory holding the projects ($WP_ROOT wins). Default: ~/workspaces/projects
+# root: ~/workspaces/projects
 
-# Command run by `wp oa <project>` in the project workspace.
-agent: claude
-# Named alternatives: `wp oa <project> -a <name>`.
-# agents:
+# `wp init <project>` creates <root>/<project>/workspace/ (git superproject),
+# plus:
+# init:
+#   dirs: [config, private, tests, trash]   # next to workspace/
+#   template: workspace                     # rendered into workspace/; none: only .wp.yaml
+
+# Command run by `wp oa <project>` in the workspace. Default: claude
+# agent: claude
+# agents:                                   # wp oa <project> -a <name>
 #   codex: codex
-#   shell: [bash, -l]
 
 # Remote pattern of the repositories created by `wp add` (not the URL of a
 # workspace). Placeholders: {project}, {kind}, {name}; {name} is required.
 # remote: "git@gitlab.example.com:{project}/{name}.git"
 
-# Default branch of new repositories.
-branch: main
+# Branch of new repositories and workspaces. Default: main
+# branch: main
 
-# Extra template directories (relative to this file or absolute), searched
-# before <workspace>/.wp/templates, ~/.config/wp/templates and the built-in
-# templates.
+# Template directories (relative to this file or absolute), searched before
+# <workspace>/.wp/templates and ~/.config/wp/templates ($WP_TEMPLATES).
 # template_dirs: [~/src/wp-templates]
 
-# A kind maps `wp add <kind> <name>` to <path>/<name> and a template.
-# template: "" (or no template) creates an empty repository; remote
-# overrides the remote pattern above. Defining kinds here replaces the
-# built-in list; a workspace adds or replaces kinds by name.
-kinds:
-  code:
-    path: code
-    description: application and library source code
-  deploy:
-    path: deploy/envs
-    template: deploy
-    description: deployments, one directory per environment
-  package:
-    path: deploy/packages
-    description: OS packages (rpm, deb)
-  terraform:
-    path: deploy/terraform
-    template: terraform
-    description: Terraform/OpenTofu stacks
-  image:
-    path: deploy/images
-    template: image
-    description: container images
-  chart:
-    path: deploy/charts
-    template: chart
-    description: Helm charts
-  puppet:
-    path: deploy/puppet
-    template: puppet
-    description: Puppet modules
-  ci:
-    path: ci
-    template: ci
-    description: CI/CD pipelines and components
-  docs:
-    path: docs
-    template: docs
-    description: documentation sites
+# File whose wp:repos block lists the submodules (kept up to date by wp add,
+# adopt, mv, sync). Default: none
+# agent_file: AGENT.md
+
+# Directory of the prepared commit messages (wp commit). Default: .commits
+# commits_dir: .commits
+
+# Nested repositories `wp check` must not report as orphans.
+# ignore: [extras/*]
+
+# Kinds: `wp add <kind> <name>` creates <path>/<name>, scaffolded from
+# template (none: empty repository); remote overrides the pattern above.
+# A template is a name (template dirs), a local ./dir, or a remote source
+# fetched with go-getter, Terraform syntax, cached until
+# `wp templates --update`:
+#   git@gitlab.example.com:templates/all.git//chart?ref=v1.2.0
+# Without kinds, wp add has nothing to create and wp check skips layout.
+# kinds:
+#   code:
+#     path: code
+#   chart:
+#     path: deploy/charts
+#     template: git@gitlab.example.com:templates/all.git//chart?ref=v1
+#     remote: "git@gitlab.example.com:charts/{name}.git"
+#     description: Helm charts

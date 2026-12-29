@@ -59,6 +59,9 @@ Nothing is committed in the workspace: .gitmodules and the gitlink are staged.`,
 				return err
 			}
 			kindName, name := args[0], args[1]
+			if len(ws.Config.Kinds) == 0 {
+				return fmt.Errorf("no kind defined: add kinds: to %s (or to %s)", workspace.UserConfigPath(), workspace.ManifestName)
+			}
 			kind, err := ws.Kind(kindName)
 			if err != nil {
 				return err
@@ -191,7 +194,7 @@ func finishAdd(ws *workspace.Workspace, rel string, registered bool) error {
 	if ok, err := ws.UpdateAgent(); err != nil {
 		return err
 	} else if ok {
-		fmt.Printf("  %s %s repository table\n", green("update"), workspace.AgentFile)
+		fmt.Printf("  %s %s repository table\n", green("update"), ws.Config.AgentFile)
 	}
 	return nil
 }

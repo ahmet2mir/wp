@@ -87,7 +87,7 @@ Nothing is committed: the move is staged in the workspace (write
 			if ok, err := ws.UpdateAgent(); err != nil {
 				return err
 			} else if ok {
-				fmt.Printf("  %s %s repository table\n", green("update"), workspace.AgentFile)
+				fmt.Printf("  %s %s repository table\n", green("update"), ws.Config.AgentFile)
 			}
 			fmt.Printf("  %s staged in the workspace: describe it in %s, then wp commit\n",
 				dim("next"), relPath(ws, ws.CommitFile(".")))

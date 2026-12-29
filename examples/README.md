@@ -1,20 +1,32 @@
 # Examples
 
-Complete, commented examples of every wp configuration file. They are
-loaded by the test suite (`internal/cli/examples_test.go`), so they stay valid.
+wp ships no structure and no template: your configuration defines them.
+This directory is a complete, working starting point. The test suite loads
+and renders all of it (`internal/cli/examples_test.go`), so it stays valid.
 
-| File | Installed as | Shows |
+| Path | Install as | Shows |
 |---|---|---|
-| [`config.yaml`](config.yaml) | `~/.config/wp/config.yaml` | every user setting: root, agents, remote patterns (global and per kind), branch, template dirs, ignores, kinds |
+| [`config.yaml`](config.yaml) | `~/.config/wp/config.yaml` | every user setting: root, `init` (dirs and workspace template), agents, remote patterns (global and per kind), branch, template dirs, `agent_file`, `commits_dir`, ignores, kinds |
 | [`workspace/.wp.yaml`](workspace/.wp.yaml) | `<project>/workspace/.wp.yaml` | a workspace overriding the user config: scalars, merged kinds, extra template dirs and ignores |
-| [`../assets/templates/terraform/`](../assets/templates/terraform) | built-in (`wp add terraform <name>`) | the template using every feature: all question types, `help`, `required`, `when`, computed defaults, `repeat` per environment, conditional files, functions; copy it to `~/.config/wp/templates/<name>` to start your own |
+| [`templates/`](templates) | `~/.config/wp/templates/` | one template per kind of `config.yaml`, and `workspace`, the skeleton `wp init` renders (AGENT.md, CLAUDE.md, `.claude/settings.json`, `.gitignore`, README) |
 
-Try them without touching your setup:
+[`templates/terraform`](templates/terraform) uses every template feature:
+all question types, `help`, `required`, `when`, computed defaults, `repeat`
+per environment, conditional files and functions. Start your own from it.
+
+Adopt everything:
 
 ```sh
-export WP_CONFIG=$PWD/examples/config.yaml
-wp config                         # effective settings
-wp templates terraform            # questions of the example template
+cp examples/config.yaml ~/.config/wp/config.yaml
+mkdir -p ~/.config/wp/templates && cp -r examples/templates/* ~/.config/wp/templates/
+```
+
+Or try it without touching your setup:
+
+```sh
+export WP_CONFIG=$PWD/examples/config.yaml WP_TEMPLATES=$PWD/examples/templates
+wp config
+wp templates
 wp init demo && cd ~/workspaces/projects/demo/workspace
 wp add terraform network --set environments=dev,prod
 ```

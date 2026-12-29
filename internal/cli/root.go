@@ -9,7 +9,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ahmet2mir/wp/assets"
 	"github.com/ahmet2mir/wp/internal/scaffold"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
@@ -36,26 +35,17 @@ func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "wp",
 		Short: "Manage project workspaces made of git submodules",
-		Long: `wp manages project workspaces:
+		Long: `wp manages project workspaces: <root>/<project>/workspace/, the git
+superproject agents start in.
 
-  <project>/
-    config/ private/ tests/ trash/      private, never shown to agents
-    workspace/                          git superproject, agents start here
-      .wp.yaml  AGENT.md  CLAUDE.md  .commits/
-      code/                             source code
-      deploy/{envs,packages,images,charts,puppet}/
-      ci/  docs/  bin/
-
-Every repository is a git submodule of workspace/. Kinds (code, chart,
-image...) map a name to a directory and a scaffold template; they are
-defined in .wp.yaml.
+Every repository is a git submodule of workspace/. wp imposes no layout:
+kinds (a directory of repositories and its template), the directories
+created next to workspace/ and the templates all come from
+~/.config/wp/config.yaml, overridden by each workspace .wp.yaml.
 
 "wp o <project>" goes to a project workspace (a real cd once
 eval "$(wp shell)" is in your shell rc), "wp oa <project>" runs the
-agent (claude) there.
-
-Settings: ~/.config/wp/config.yaml, overridden by each workspace
-.wp.yaml (wp config).`,
+agent (claude) there.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       Version,
@@ -121,7 +111,7 @@ func loadWorkspace() (*workspace.Workspace, error) {
 
 // registry returns the template search path of a workspace (ws may be nil):
 // template_dirs (.wp.yaml ones first, then the user config ones),
-// <workspace>/.wp/templates, the user directory, then the built-in templates.
+// <workspace>/.wp/templates, then the user directory. wp ships no template.
 func registry(ws *workspace.Workspace) *scaffold.Registry {
 	r := &scaffold.Registry{}
 	dirs := []string(nil)
@@ -145,7 +135,6 @@ func registry(ws *workspace.Workspace) *scaffold.Registry {
 			r.Sources = append(r.Sources, s)
 		}
 	}
-	r.Sources = append(r.Sources, scaffold.Source{Origin: "builtin", FS: assets.Templates()})
 	return r
 }
 

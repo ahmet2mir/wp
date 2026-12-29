@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ahmet2mir/wp/assets"
 	"github.com/ahmet2mir/wp/internal/check"
 	"github.com/ahmet2mir/wp/internal/scaffold"
 	"github.com/ahmet2mir/wp/internal/workspace"
@@ -31,13 +30,50 @@ func isolateGit(t *testing.T) {
 		t.Setenv(k, "wp@example.com")
 	}
 	t.Setenv("WP_TEMPLATES", t.TempDir())
-	t.Setenv("WP_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
 	t.Setenv("WP_AGENT", "")
+	userConfig(t, "")
 }
 
-// userConfig writes a user configuration for the test.
-func userConfig(t *testing.T, content string) {
+// examplesDir is the absolute path of examples/templates: wp ships no
+// template, the tests use (and so validate) the examples.
+func examplesDir(t *testing.T) string {
 	t.Helper()
+	dir, err := filepath.Abs("../../examples/templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func examplesRegistry(t *testing.T) *scaffold.Registry {
+	t.Helper()
+	src, ok := scaffold.DirSource("examples", examplesDir(t))
+	if !ok {
+		t.Fatal("examples/templates not found")
+	}
+	return &scaffold.Registry{Sources: []scaffold.Source{src}}
+}
+
+// userConfig writes the test user configuration: the example templates and
+// kinds, plus extra YAML (which may override them).
+func userConfig(t *testing.T, extra string) {
+	t.Helper()
+	content := `template_dirs: [` + examplesDir(t) + `]
+init:
+  dirs: [config, private, tests, trash]
+  template: workspace
+agent_file: AGENT.md
+kinds:
+  code: {path: code}
+  deploy: {path: deploy/envs, template: deploy}
+  package: {path: deploy/packages}
+  image: {path: deploy/images, template: image}
+  chart: {path: deploy/charts, template: chart}
+  puppet: {path: deploy/puppet, template: puppet}
+  terraform: {path: deploy/terraform, template: terraform}
+  ci: {path: ci, template: ci}
+  docs: {path: docs, template: docs}
+` + extra
 	p := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
@@ -62,18 +98,18 @@ func sh(t *testing.T, dir string, name string, args ...string) {
 	}
 }
 
-func TestBuiltinTemplatesRender(t *testing.T) {
-	reg := &scaffold.Registry{Sources: []scaffold.Source{{Origin: "builtin", FS: assets.Templates()}}}
+func TestExampleTemplatesRender(t *testing.T) {
+	reg := examplesRegistry(t)
 	entries, err := reg.List()
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := []string{WorkspaceTemplate}
+	var names []string
 	for _, e := range entries {
 		names = append(names, e.Name)
 	}
-	if len(names) < 6 {
-		t.Fatalf("missing built-in templates: %v", names)
+	if len(names) < 9 {
+		t.Fatalf("missing example templates: %v", names)
 	}
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
@@ -188,7 +224,7 @@ func TestWorkflow(t *testing.T) {
 }
 
 func TestDeployTemplateRepeats(t *testing.T) {
-	reg := &scaffold.Registry{Sources: []scaffold.Source{{Origin: "builtin", FS: assets.Templates()}}}
+	reg := examplesRegistry(t)
 	tpl, err := reg.Find("deploy")
 	if err != nil {
 		t.Fatal(err)
@@ -424,5 +460,120 @@ func TestAddRefusesRemoteWithoutName(t *testing.T) {
 	}
 	if err := run(t, ws, "add", "code", "x", "--empty", "--no-remote"); err != nil {
 		t.Errorf("--no-remote must bypass the pattern: %v", err)
+	}
+}
+
+func TestNoStructureWithoutConfig(t *testing.T) {
+	isolateGit(t)
+	t.Setenv("WP_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
+	tmp := t.TempDir()
+	if err := run(t, tmp, "init", filepath.Join(tmp, "bare"), "-y"); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(filepath.Join(tmp, "bare"))
+	if len(entries) != 1 || entries[0].Name() != "workspace" {
+		t.Errorf("project holds more than workspace/: %v", entries)
+	}
+	ws := filepath.Join(tmp, "bare", "workspace")
+	files, _ := os.ReadDir(ws)
+	var names []string
+	for _, f := range files {
+		names = append(names, f.Name())
+	}
+	if strings.Join(names, " ") != ".git .wp.yaml" {
+		t.Errorf("workspace holds %v, want only .git and .wp.yaml", names)
+	}
+	if err := run(t, ws, "add", "code", "x"); err == nil || !strings.Contains(err.Error(), "no kind defined") {
+		t.Errorf("wp add without kinds: %v", err)
+	}
+	if err := run(t, ws, "check"); err != nil {
+		t.Errorf("wp check of an empty workspace: %v", err)
+	}
+}
+
+func TestRemoteTemplate(t *testing.T) {
+	isolateGit(t)
+	t.Setenv("WP_CACHE", t.TempDir())
+	tmp := t.TempDir()
+
+	// A templates repository with a sub-directory, tagged v1.
+	repo := filepath.Join(tmp, "templates")
+	write := func(rel, content string) {
+		t.Helper()
+		p := filepath.Join(repo, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("svc/template.yaml", "description: remote svc\nquestions:\n  - {name: port, type: int, default: \"80\"}\n")
+	write("svc/README.md.tmpl", "# {{ .Name }} on {{ .port }} v1\n")
+	write("README.md", "templates\n")
+	sh(t, tmp, "git", "init", "-q", "-b", "main", repo)
+	sh(t, repo, "git", "add", ".")
+	sh(t, repo, "git", "commit", "-qm", "v1")
+	sh(t, repo, "git", "tag", "v1")
+
+	src := "git::file://" + filepath.ToSlash(repo) + "//svc?ref=v1"
+	main := "git::file://" + filepath.ToSlash(repo) + "//svc"
+	userConfig(t, "  svc: {path: services, template: \""+src+"\"}\n  latest: {path: latest, template: \""+main+"\"}\n")
+	if err := run(t, tmp, "init", filepath.Join(tmp, "demo"), "-y"); err != nil {
+		t.Fatal(err)
+	}
+	ws := filepath.Join(tmp, "demo", "workspace")
+	if err := run(t, ws, "add", "svc", "api", "-y", "--set", "port=8080", "--no-remote"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(ws, "services/api/README.md"))
+	if err != nil || string(data) != "# api on 8080 v1\n" {
+		t.Fatalf("rendered %q %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "services/api/template.yaml")); err == nil {
+		t.Error("template.yaml copied")
+	}
+
+	// A new commit on main: the cache is kept until --update.
+	write("svc/README.md.tmpl", "# {{ .Name }} v2\n")
+	sh(t, repo, "git", "commit", "-qam", "v2")
+	if err := run(t, ws, "add", "latest", "a", "-y", "--no-remote"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t, ws, "add", "latest", "b", "-y", "--no-remote"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t, ws, "templates", "--update"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t, ws, "add", "latest", "c", "-y", "--no-remote"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"a": "# a v2\n", "c": "# c v2\n"} {
+		if data, _ := os.ReadFile(filepath.Join(ws, "latest", name, "README.md")); string(data) != want {
+			t.Errorf("latest/%s: %q, want %q", name, data, want)
+		}
+	}
+	// The v1 tag stays v1 after the update.
+	if err := run(t, ws, "add", "svc", "web", "-y", "--no-remote"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(ws, "services/web/README.md")); string(data) != "# web on 80 v1\n" {
+		t.Errorf("tagged template changed: %q", data)
+	}
+
+	// The whole repository as a template: its .git is never copied.
+	whole := "git::file://" + filepath.ToSlash(repo)
+	if err := run(t, ws, "add", "svc", "full", "-t", whole, "--no-remote"); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"README.md", "svc/README.md", "svc/template.yaml"} {
+		if _, err := os.Stat(filepath.Join(ws, "services/full", f)); err != nil {
+			t.Error(err)
+		}
+	}
+	// services/full/.git is the new repository, not the template's.
+	if out, err := exec.Command("git", "-C", filepath.Join(ws, "services/full"), "log", "--format=%s").Output(); err != nil || strings.TrimSpace(string(out)) != "chore: initial scaffold" {
+		t.Errorf("services/full history = %q %v, want only the initial scaffold", out, err)
 	}
 }

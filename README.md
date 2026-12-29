@@ -1,29 +1,31 @@
 # wp
 
 `wp` manages **project workspaces**: one git superproject that pins every
-repository of a project as a submodule, with a fixed layout, agent
-instructions, and scaffold templates for new repositories.
+repository of a project as a submodule. wp is the engine (submodules,
+checks, sync, scaffolding, commits, dependency updates); **it imposes no
+structure**: the kinds of repositories, the templates and what a project
+holds besides its workspace all come from your configuration.
 
 ```
-~/workspaces/projects/<project>/
-├── config/  private/  tests/  trash/    private: never shown to agents
-└── workspace/                           git superproject, agents start here
-    ├── .wp.yaml                         manifest: kinds, templates, remotes
-    ├── AGENT.md                         agent instructions (CLAUDE.md imports it)
-    ├── CLAUDE.md                        "@AGENT.md"
-    ├── .commits/                        prepared commit messages (git-ignored)
-    ├── .claude/settings.json            denies ../config, ../private, ...
-    ├── code/                            source code
-    ├── deploy/
-    │   ├── envs/                        deployments, one directory per environment
-    │   ├── terraform/                   Terraform/OpenTofu stacks
-    │   ├── packages/                    OS packages
-    │   ├── images/                      container images
-    │   ├── charts/                      Helm charts
-    │   └── puppet/                      Puppet modules
-    ├── ci/                              CI/CD pipelines and components
-    ├── docs/                            documentation
-    └── bin/                             workspace scripts
+<root>/<project>/            # root: ~/workspaces/projects by default
+├── …                        # init.dirs of your config (e.g. config/ private/)
+└── workspace/               # the git superproject, agents start here
+    ├── .wp.yaml             # marks the workspace: project name + overrides
+    ├── …                    # your init.template (e.g. AGENT.md, CLAUDE.md)
+    └── <kind path>/<name>   # one directory per kind of your config
+```
+
+[`examples/`](examples) is a complete setup to start from: a config with
+nine kinds, a template for each, and a workspace skeleton with agent
+instructions:
+
+```
+~/workspaces/projects/infrapi/
+├── config/  private/  tests/  trash/    init.dirs
+└── workspace/
+    ├── .wp.yaml  AGENT.md  CLAUDE.md  .claude/settings.json  .commits/
+    ├── code/  ci/  docs/
+    └── deploy/{envs,terraform,packages,images,charts,puppet}/
 ```
 
 ## Install
@@ -31,6 +33,15 @@ instructions, and scaffold templates for new repositories.
 ```sh
 make install          # ~/.local/bin/wp
 source <(wp completion bash)
+wp config init        # commented ~/.config/wp/config.yaml, nothing active
+```
+
+Then define your structure in `~/.config/wp/config.yaml`, or adopt the
+examples:
+
+```sh
+cp examples/config.yaml ~/.config/wp/config.yaml
+mkdir -p ~/.config/wp/templates && cp -r examples/templates/* ~/.config/wp/templates/
 ```
 
 ## Usage
@@ -46,7 +57,7 @@ wp init infrapi                          # ~/workspaces/projects/infrapi ($WP_RO
 cd ~/workspaces/projects/infrapi/workspace
 
 wp add code gateway --url git@gitlab.example.com:infrapi/gateway.git   # existing repository
-wp add chart gateway                     # new repository from the chart template
+wp add chart gateway                     # new repository from the template of the chart kind
 wp add code tool -t go --set goVersion=1.25 -y
 wp add package gateway --empty           # new, empty repository
 
@@ -66,8 +77,8 @@ cd "$(wp path gateway)"
 
 ### Prepared commit messages
 
-Agents write one message per repository in `.commits/`, named after the
-repository path (`/` becomes `-`):
+Agents write one message per repository in `.commits/` (`commits_dir`),
+named after the repository path (`/` becomes `-`):
 
 | Repository | Message |
 |---|---|
@@ -103,7 +114,7 @@ source <(wp completion bash)     # also completes the function
 
 | Command | What it does |
 |---|---|
-| `wp init [project\|path]` | Create a project: private folders, workspace skeleton (`_workspace` template), `git init`. On an existing project only missing files are written. |
+| `wp init [project\|path]` | Create `<project>/workspace/` (`git init`), the `init.dirs` next to it, render `init.template` into it (else only `.wp.yaml`) and a directory per kind. On an existing project only missing files are written. |
 | `wp add <kind> <name>` | `--url`: `git submodule add` an existing repository. Otherwise scaffold the kind template (or `-t`, or `--empty`), `git init`, initial commit, set origin from the remote pattern and register the submodule. |
 | `wp mv <repo> <kind>[/<name>]` | Move a submodule into the directory of a kind (`git mv`, `.gitmodules` updated, staged): fixes `layout` warnings. |
 | `wp adopt [path...]` | Register nested plain clones as submodules (`--absorb` moves their `.git` into the workspace). |
@@ -116,20 +127,22 @@ source <(wp completion bash)     # also completes the function
 | `wp deps [repo...]` | Update dependencies per technology: Go (`go get -u -t ./...`, `go mod tidy`, `go mod vendor` when vendored) for every `go.mod`. `--check` lists updates, `--patch`, `--test`. Writes the commit message to `.commits/<repo>.txt` (or appends to the pending one; `--no-message`). Skips modules whose `go.mod`/`go.sum` are dirty. |
 | `wp commit [repo...]` / `wp c` | For each message in `.commits/`: `git add -A`, `git commit -F`, then remove the message (kept on failure). In a repository: that one only (like `git cmi`); at the root: all, the workspace last. `-n` lists, `-e` edits. |
 | `wp foreach -- cmd` | Run a command in every repository (`-k kind`). |
-| `wp list`, `wp templates`, `wp path`, `wp agent` | Inspect; `wp agent` refreshes the repository table of `AGENT.md`. |
+| `wp config` | Print the effective configuration; `wp config init` / `edit` manage the user file. |
+| `wp templates [name\|source]` | List the templates (and the remote ones of the configuration, cached or not), or show the questions of one; `--update` downloads the remote templates again. |
+| `wp list`, `wp path`, `wp agent` | Inspect; `wp agent` refreshes the wp:repos block of the `agent_file`. |
 
 ## Migrating an existing project
 
 ```sh
 cd ~/workspaces/projects/infrapi/workspace
-wp init            # adds .wp.yaml, AGENT.md, ... without touching existing files
+wp init            # adds .wp.yaml (and your init.template files) without touching existing ones
 wp check           # plain clones show up as "orphan"
 wp adopt --absorb  # they become submodules
 git commit -m "chore: track repositories as submodules"
 ```
 
-Each kind is a directory of repositories: `wp check` reports a repository
-outside them (`layout`) with the fix:
+Each kind is a directory of repositories: once kinds are defined, `wp check`
+reports a repository outside them (`layout`) with the fix:
 
 ```
 warn deploy/chart/infrapi: outside the kinds: move it: wp mv deploy/chart/infrapi chart (-> deploy/charts/infrapi)
@@ -146,7 +159,8 @@ wp mv ci ci/pipelines                # a repository at a kind path moves inside 
 
 Settings are layered, lowest to highest priority:
 
-1. built-in defaults: branch `main`, the standard kinds, agent `claude`;
+1. tool defaults, no structure: branch `main`, agent `claude`,
+   `commits_dir: .commits`;
 2. **`~/.config/wp/config.yaml`** (`$WP_CONFIG`), shared by every project;
 3. the **`.wp.yaml`** of a workspace, which overrides it for that project.
 
@@ -156,18 +170,21 @@ Settings are layered, lowest to highest priority:
 ```yaml
 # ~/.config/wp/config.yaml
 root: ~/workspaces/projects                             # $WP_ROOT wins
+init:                                                   # what wp init creates
+  dirs: [config, private, tests, trash]                 #   next to workspace/
+  template: workspace                                   #   rendered into workspace/
 agent: claude-code -s                                   # run by `wp oa <project>`
 agents:                                                 # `wp oa <project> -a <name>`
   codex: codex
-  shell: [bash, -l]
 remote: "git@gitlab.example.com:{project}/{name}.git"   # origin of new repositories
 branch: main
 template_dirs: [~/src/wp-templates]                     # relative to this file or absolute
-kinds:                                                  # replaces the built-in kinds
+agent_file: AGENT.md                                    # file holding the wp:repos block
+commits_dir: .commits                                   # prepared commit messages
+kinds:                                                  # wp add <kind> <name>
   code:   {path: code}
   deploy: {path: deploy/envs, template: deploy}
   chart:  {path: deploy/charts, template: chart}
-  # ...
 ```
 
 ```yaml
@@ -185,15 +202,15 @@ kinds:                                                  # added, or replaced by 
     remote: "git@gitlab.example.com:infra/tf-{name}.git"   # per-kind remote
 ```
 
-Complete, commented examples: [`examples/config.yaml`](examples/config.yaml),
-[`examples/workspace/.wp.yaml`](examples/workspace/.wp.yaml); the built-in
-[`terraform`](assets/templates/terraform) template uses every template
-feature.
+Without kinds, `wp add` has nothing to create and `wp check` skips the
+layout; without `init`, `wp init` only creates `workspace/.wp.yaml`.
+Complete, commented examples: [`examples/config.yaml`](examples/config.yaml)
+and [`examples/workspace/.wp.yaml`](examples/workspace/.wp.yaml).
 
 `template_dirs` and `ignore` are concatenated (workspace first). Remote
-patterns take `{project}`, `{kind}` and `{name}` and cannot contain spaces.
-For `wp oa`, `$WP_AGENT`, `-a <name>` and `-x <command>` override the
-configured agent.
+patterns take `{project}`, `{kind}` and `{name}` (required) and cannot
+contain spaces. For `wp oa`, `$WP_AGENT`, `-a <name>` and `-x <command>`
+override the configured agent.
 
 ## Templates
 
@@ -202,7 +219,35 @@ Searched in order, first match wins:
 1. `template_dirs` (of `.wp.yaml`, then of the user config)
 2. `<workspace>/.wp/templates/<name>/`
 3. `~/.config/wp/templates/<name>/` (`$WP_TEMPLATES`)
-4. built-in: `chart`, `deploy`, `terraform`, `image`, `puppet`, `ci`, `docs`, `go`, and `_workspace` (the `wp init` skeleton)
+
+or a **remote source**, fetched with
+[HashiCorp go-getter](https://github.com/hashicorp/go-getter) using the
+Terraform module syntax, anywhere a template is expected (`template` of a
+kind, `init.template`, `-t`):
+
+```yaml
+kinds:
+  chart:
+    path: deploy/charts
+    template: git@gitlab.example.com:templates/helm.git               # the whole repository
+  terraform:
+    path: deploy/terraform
+    template: git@gitlab.example.com:templates/all.git//terraform?ref=v1.2.0
+  go:
+    path: code
+    template: github.com/org/wp-templates//go
+```
+
+`//dir` picks a sub-directory, `?ref=` a tag, branch or commit; `git::`,
+`https://` archives and the github/gitlab shorthands work as in Terraform.
+Sources are downloaded once to `~/.cache/wp/templates` (`$WP_CACHE`) and
+refreshed only by `wp templates --update`; `wp templates` shows which are
+cached. A template repository's `.git` is never copied. Local directories
+are written `./dir`, `../dir`, `/dir` or `~/dir`.
+
+wp ships no template. [`examples/templates`](examples/templates) has one per
+example kind plus `workspace`, the skeleton of `wp init`;
+[`terraform`](examples/templates/terraform) uses every feature below.
 
 A template is a directory rendered with Go `text/template`:
 
@@ -262,8 +307,6 @@ year now`.
 Questions are asked on a terminal; `--set key=value` answers one, `-y`
 takes every default (also when stdin is not a terminal).
 
-To customise the workspace skeleton, copy `assets/templates/_workspace` to
-`~/.config/wp/templates/_workspace` and edit it.
 
 ## Development
 

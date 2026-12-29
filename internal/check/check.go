@@ -131,7 +131,7 @@ func Run(ws *workspace.Workspace, opts Options) ([]*Report, error) {
 
 func inspect(ws *workspace.Workspace, rep *Report, repo workspace.Repo, isSub bool, opts Options) {
 	if _, err := os.Stat(ws.CommitFile(rep.Path)); err == nil {
-		rep.add(Info, "message", "prepared commit message in %s/ (wp commit)", workspace.CommitDir)
+		rep.add(Info, "message", "prepared commit message in %s/ (wp commit)", ws.Config.CommitsDir)
 	}
 	dir := filepath.Join(ws.Root, filepath.FromSlash(rep.Path))
 	if rep.Path == "." {
@@ -150,7 +150,7 @@ func inspect(ws *workspace.Workspace, rep *Report, repo workspace.Repo, isSub bo
 			rep.add(Error, "missing", "submodule not checked out (fix: wp sync)")
 			return
 		}
-		if rep.Kind == "" {
+		if rep.Kind == "" && len(ws.Config.Kinds) > 0 {
 			rep.add(Warn, "layout", "outside the kinds: %s", ws.LayoutHint(rep.Path))
 		}
 		origin := git.RemoteURL(dir, "origin")

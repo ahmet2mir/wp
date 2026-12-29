@@ -246,6 +246,9 @@ func (t *Template) Render(dst string, values map[string]any, overwrite bool) (*R
 		if err != nil {
 			return err
 		}
+		if d.IsDir() && d.Name() == ".git" {
+			return fs.SkipDir // a template fetched as a git repository
+		}
 		if !d.IsDir() && p != ManifestFile {
 			files = append(files, p)
 		}

@@ -1,4 +1,4 @@
 /bin/
 /dist/
-# The global gitignore may exclude .claude/; the skeleton template needs it.
-!/assets/templates/_workspace/.claude/
+# The global gitignore may exclude .claude/; the example workspace template needs it.
+!/examples/templates/workspace/.claude/

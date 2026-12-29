@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ahmet2mir/wp/internal/scaffold"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
@@ -121,7 +122,25 @@ func newForeachCmd() *cobra.Command {
 	return cmd
 }
 
+// remoteTemplates lists the go-getter sources used by the configuration:
+// "kind <name>" or "init" -> source.
+func remoteTemplates(ws *workspace.Workspace) [][2]string {
+	var out [][2]string
+	if u, err := workspace.LoadUser(); err == nil && scaffold.IsRemote(u.Init.Template) {
+		out = append(out, [2]string{"init", u.Init.Template})
+	}
+	if ws != nil {
+		for _, name := range ws.KindNames() {
+			if t := ws.Config.Kinds[name].Template; scaffold.IsRemote(t) {
+				out = append(out, [2]string{"kind " + name, t})
+			}
+		}
+	}
+	return out
+}
+
 func newTemplatesCmd() *cobra.Command {
+	var update bool
 	cmd := &cobra.Command{
 		Use:     "templates [name]",
 		Aliases: []string{"tpl"},
@@ -130,15 +149,48 @@ func newTemplatesCmd() *cobra.Command {
   1. template_dirs of .wp.yaml
   2. <workspace>/.wp/templates/<name>/
   3. ~/.config/wp/templates/<name>/  ($WP_TEMPLATES)
-  4. built-in templates
 
-A template is a directory with an optional template.yaml (description,
-delims, questions) and files; only *.tmpl files are rendered (text/template),
-paths are always rendered. "_workspace" is the skeleton of wp init.`,
+A template can also be a remote source, fetched with HashiCorp go-getter
+(Terraform module syntax) into ~/.cache/wp/templates ($WP_CACHE):
+
+  git@gitlab.example.com:group/templates.git//chart?ref=v1.2.0
+  git::https://gitlab.example.com/group/chart.git?ref=main
+  github.com/org/templates//terraform
+
+"//dir" picks a sub-directory, "?ref=" a tag, branch or commit. Use it as
+the template of a kind, as init.template or with -t. Downloads are cached
+and only refreshed by "wp templates --update". Local directories are
+written ./dir, ../dir, /dir or ~/dir.
+
+wp ships no template (see examples/templates in its repository). A template
+is a directory with an optional template.yaml (description, delims,
+questions, repeat) and files; only *.tmpl files are rendered
+(text/template), paths are always rendered.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ws, _ := loadWorkspace() // templates work outside a workspace too
 			reg := registry(ws)
+			reg.Update = update
+			if update && len(args) == 0 {
+				remotes := remoteTemplates(ws)
+				if len(remotes) == 0 {
+					fmt.Println("no remote template in the configuration")
+					return nil
+				}
+				failed := 0
+				for _, r := range remotes {
+					if _, err := reg.Find(r[1]); err != nil {
+						fmt.Printf("  %s %s: %v\n", red("error"), r[0], err)
+						failed++
+						continue
+					}
+					fmt.Printf("  %s %s %s\n", green("updated"), r[0], dim(r[1]))
+				}
+				if failed > 0 {
+					return &exitError{code: 1, msg: fmt.Sprintf("%d template(s) not updated", failed)}
+				}
+				return nil
+			}
 			if len(args) == 1 {
 				tpl, err := reg.Find(args[0])
 				if err != nil {
@@ -172,6 +224,11 @@ paths are always rendered. "_workspace" is the skeleton of wp init.`,
 			if err != nil {
 				return err
 			}
+			remotes := remoteTemplates(ws)
+			if len(entries) == 0 && len(remotes) == 0 {
+				fmt.Println("no template: add template_dirs to ~/.config/wp/config.yaml or templates to " + scaffold.UserDir())
+				return nil
+			}
 			t := &table{}
 			t.add(dim("TEMPLATE"), dim("ORIGIN"), dim("DESCRIPTION"))
 			for _, e := range entries {
@@ -181,32 +238,54 @@ paths are always rendered. "_workspace" is the skeleton of wp init.`,
 				}
 				t.add(bold(e.Name), origin, e.Description)
 			}
-			t.print()
+			if len(entries) > 0 {
+				t.print()
+			}
+			if len(remotes) > 0 {
+				if len(entries) > 0 {
+					fmt.Println()
+				}
+				rt := &table{}
+				rt.add(dim("USED BY"), dim("REMOTE TEMPLATE"), dim("CACHE"))
+				for _, r := range remotes {
+					state := yellow("not fetched")
+					if (scaffold.RemoteSpec{Src: r[1]}).Cached() {
+						state = green("cached")
+					}
+					rt.add(r[0], r[1], state)
+				}
+				rt.print()
+			}
 			return nil
 		},
 	}
+	cmd.Flags().BoolVarP(&update, "update", "u", false, "download the remote templates again (all those of the configuration, or the one given)")
 	return cmd
 }
 
 func newAgentCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "agent",
-		Short: "Refresh the generated repository table of AGENT.md",
-		Long: `Rewrite the block between the wp:repos markers of AGENT.md with the
-current submodules. wp add, wp adopt and wp sync do it automatically.`,
+		Short: "Refresh the generated repository table of the agent file",
+		Long: `Rewrite the block between the wp:repos markers of the agent_file of the
+configuration (e.g. AGENT.md) with the current submodules. wp add, adopt,
+mv and sync do it automatically when agent_file is set.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ws, err := loadWorkspace()
 			if err != nil {
 				return err
+			}
+			if ws.Config.AgentFile == "" {
+				return fmt.Errorf("no agent_file in the configuration (e.g. agent_file: AGENT.md)")
 			}
 			ok, err := ws.UpdateAgent()
 			if err != nil {
 				return err
 			}
 			if !ok {
-				return fmt.Errorf("%s has no wp:repos block; add these lines where the table should go:\n<!-- wp:repos:begin (generated by `wp agent`, do not edit) -->\n<!-- wp:repos:end -->", workspace.AgentFile)
+				return fmt.Errorf("%s is missing or has no wp:repos block; add these lines where the table should go:\n<!-- wp:repos:begin (generated by `wp agent`, do not edit) -->\n<!-- wp:repos:end -->", ws.Config.AgentFile)
 			}
-			fmt.Printf("%s updated\n", workspace.AgentFile)
+			fmt.Printf("%s updated\n", ws.Config.AgentFile)
 			return nil
 		},
 	}

@@ -1,4 +1,4 @@
-# Terraform/OpenTofu stack: the built-in template that uses every template
+# Terraform/OpenTofu stack: the example template that uses every template
 # feature, a reference for writing your own (copy it to
 # ~/.config/wp/templates/<name> or <workspace>/.wp/templates/<name>).
 #

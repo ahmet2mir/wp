@@ -1,17 +1,33 @@
 # Complete user configuration: ~/.config/wp/config.yaml ($WP_CONFIG).
 #
-# Every key is optional. This file is shared by all projects; a workspace
-# .wp.yaml overrides remote, branch, template_dirs, kinds, ignore and agent
-# (see workspace/.wp.yaml next to this file). `wp config` prints the result.
+# wp ships no structure: this file defines it. Every key is optional. It is
+# shared by all projects; a workspace .wp.yaml overrides remote, branch,
+# template_dirs, kinds, ignore, agent, agent_file and commits_dir (see
+# workspace/.wp.yaml next to this file). `wp config` prints the result.
+#
+# The templates named below are in examples/templates: copy them to
+# ~/.config/wp/templates/ (or list their directory in template_dirs).
 #
 # Priority, lowest to highest:
-#   built-in defaults < this file < <project>/workspace/.wp.yaml
+#   tool defaults (branch main, agent claude, commits_dir .commits)
+#   < this file < <project>/workspace/.wp.yaml
 #   (and for `wp oa`: < $WP_AGENT < -a <name> < -x <command>)
 
 # Directory holding the projects: `wp init <name>` creates <root>/<name>,
 # `wp o <name>` goes to <root>/<name>/workspace. $WP_ROOT wins.
 # Default: ~/workspaces/projects
 root: ~/workspaces/projects
+
+# `wp init <project>` always creates <root>/<project>/workspace/ (the git
+# superproject agents start in), then:
+#   dirs      directories created next to workspace/ (never shown to agents
+#             when the workspace template denies them, see
+#             templates/workspace/.claude/settings.json)
+#   template  template rendered into workspace/ (AGENT.md, CLAUDE.md,
+#             .gitignore...); without it only .wp.yaml is written
+init:
+  dirs: [config, private, tests, trash]
+  template: workspace
 
 # Command `wp oa <project>` runs in the project workspace, as a string
 # (split on spaces) or a list. Default: claude
@@ -35,12 +51,20 @@ remote: "git@gitlab.example.com:{project}/{name}.git"
 # Branch of new repositories (and of the workspace). Default: main
 branch: main
 
-# Extra template directories, searched first (then <workspace>/.wp/templates,
-# ~/.config/wp/templates or $WP_TEMPLATES, then the built-in templates).
+# Template directories, searched first (then <workspace>/.wp/templates, then
+# ~/.config/wp/templates or $WP_TEMPLATES). wp ships no template.
 # Relative paths are relative to this file; ~ and $VARS are expanded.
 template_dirs:
   - ~/src/wp-templates
   - templates-extra      # = ~/.config/wp/templates-extra (relative to this file)
+
+# File whose block between the wp:repos markers lists the submodules, kept up
+# to date by wp add, adopt, mv and sync (and wp agent). Default: none
+agent_file: AGENT.md
+
+# Directory of the prepared commit messages, one per repository
+# (code/gw -> code-gw.txt), committed by `wp commit`. Default: .commits
+commits_dir: .commits
 
 # Nested repositories `wp check` must not report as orphans, in every
 # workspace. Paths relative to the workspace; glob patterns allowed.
@@ -49,11 +73,16 @@ ignore:
 
 # Kinds: `wp add <kind> <name>` creates <path>/<name>.
 #   path         directory of the repositories, relative to the workspace (required)
-#   template     template scaffolded by `wp add` without -t; empty = empty repository
+#   template     template scaffolded by `wp add` without -t; empty = empty
+#                repository. A name (template dirs), ./dir, or a remote source
+#                fetched with go-getter (Terraform module syntax), cached in
+#                ~/.cache/wp/templates until `wp templates --update`:
+#                  git@gitlab.example.com:templates/all.git//chart?ref=v1.2.0
+#                  github.com/org/wp-templates//go
 #   remote       remote pattern for this kind, overrides `remote`
 #   description  shown by `wp list --kinds`
-# Defining kinds here replaces the built-in list (so a kind can be removed);
-# a workspace adds or replaces kinds by name.
+# A workspace adds or replaces kinds by name. Without any kind, wp add has
+# nothing to create and wp check does not check the layout.
 kinds:
   code:
     path: code
@@ -84,7 +113,7 @@ kinds:
     description: Puppet modules
   terraform:
     path: deploy/terraform
-    template: terraform        # built-in, see assets/templates/terraform
+    template: terraform        # examples/templates/terraform
     description: Terraform/OpenTofu stacks
   ci:
     path: ci
