@@ -599,3 +599,108 @@ func TestRemoteTemplate(t *testing.T) {
 		t.Errorf("services/full history = %q %v, want only the initial scaffold", out, err)
 	}
 }
+
+func TestDel(t *testing.T) {
+	isolateGit(t)
+	tmp := t.TempDir()
+	remote := filepath.ToSlash(filepath.Join(tmp, "old.git"))
+	sh(t, tmp, "git", "init", "-q", "--bare", "-b", "main", remote)
+	seed := filepath.Join(tmp, "seed")
+	sh(t, tmp, "git", "clone", "-q", remote, seed)
+	if err := os.WriteFile(filepath.Join(seed, "README"), []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, seed, "git", "add", ".")
+	sh(t, seed, "git", "commit", "-qm", "init")
+	sh(t, seed, "git", "push", "-q", "origin", "main")
+
+	if err := run(t, tmp, "init", filepath.Join(tmp, "demo"), "-y"); err != nil {
+		t.Fatal(err)
+	}
+	ws := filepath.Join(tmp, "demo", "workspace")
+	add := func() {
+		t.Helper()
+		if err := run(t, ws, "add", "chart", "old", "--url", remote); err != nil {
+			t.Fatal(err)
+		}
+		sh(t, ws, "git", "add", "-A")
+		sh(t, ws, "git", "commit", "-qm", "add old")
+	}
+	add()
+	repo := filepath.Join(ws, "deploy/charts/old")
+
+	// Uncommitted work, then an unpushed commit: refused.
+	if err := os.WriteFile(filepath.Join(repo, "NEW"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t, ws, "del", "old", "-y"); err == nil || !strings.Contains(err.Error(), "untracked") {
+		t.Fatalf("untracked work: %v", err)
+	}
+	sh(t, repo, "git", "add", ".")
+	sh(t, repo, "git", "commit", "-qm", "local")
+	if err := run(t, ws, "del", "old", "-y"); err == nil || !strings.Contains(err.Error(), "on no remote") {
+		t.Fatalf("unpushed commit: %v", err)
+	}
+	// -n changes nothing.
+	if err := run(t, ws, "del", "old", "-n", "--force"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(repo); err != nil {
+		t.Fatal("dry run deleted the repository")
+	}
+
+	// --force deletes everything; the path can be added again.
+	if err := os.MkdirAll(filepath.Join(ws, ".commits"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	msg := filepath.Join(ws, ".commits", "deploy-charts-old.txt")
+	if err := os.WriteFile(msg, []byte("feat: x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t, ws, "del", "deploy/charts/old", "-y", "--force"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{repo, msg, filepath.Join(ws, ".git/modules/deploy/charts/old")} {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s still exists", p)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(ws, "deploy/charts/.gitkeep")); err != nil {
+		t.Error("kind directory not kept")
+	}
+	if data, _ := os.ReadFile(filepath.Join(ws, ".gitmodules")); strings.Contains(string(data), "old") {
+		t.Errorf(".gitmodules still lists it:\n%s", data)
+	}
+	if agent, _ := os.ReadFile(filepath.Join(ws, "AGENT.md")); strings.Contains(string(agent), "deploy/charts/old") {
+		t.Error("AGENT.md still lists it")
+	}
+	sh(t, ws, "git", "commit", "-qm", "del old")
+	add()
+
+	// --keep: unregistered, files kept, reported as an orphan.
+	if err := run(t, ws, "del", "old", "--keep", "-y"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "README")); err != nil {
+		t.Error("--keep removed the files")
+	}
+	w, _ := workspace.LoadAt(ws)
+	if repos, _ := w.Repos(); len(repos) != 0 {
+		t.Errorf("still registered: %+v", repos)
+	}
+	reports, _ := check.Run(w, check.Options{})
+	orphan := false
+	for _, r := range reports {
+		for _, f := range r.Findings {
+			orphan = orphan || (r.Path == "deploy/charts/old" && f.Code == "orphan")
+		}
+	}
+	if !orphan {
+		t.Error("kept repository not reported as an orphan")
+	}
+
+	// Without a terminal, -y is required.
+	if err := run(t, ws, "del", "nope"); err == nil {
+		t.Error("unknown repository accepted")
+	}
+}

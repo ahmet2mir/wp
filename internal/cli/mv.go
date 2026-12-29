@@ -19,7 +19,8 @@ func newMvCmd() *cobra.Command {
 		Use:   "mv <repo> <kind>[/<name>]",
 		Short: "Move a repository into the directory of a kind",
 		Long: `Move a submodule into the directory of a kind with git mv, which also
-updates .gitmodules. The name defaults to the current one.
+updates .gitmodules; the submodule name follows the new path and the
+pending commit message is renamed. The name defaults to the current one.
 
   wp mv deploy/chart/infrapi chart       # -> deploy/charts/infrapi
   wp mv ci ci/pipelines                  # ci/ was a repository: -> ci/pipelines
@@ -79,11 +80,19 @@ Nothing is committed: the move is staged in the workspace (write
 			if out, _ := git.Run(ws.Root, "diff", "--name-only", "--", ".gitmodules"); out != "" {
 				return fmt.Errorf(".gitmodules has unstaged changes: stage them (git add .gitmodules) or commit first")
 			}
+			repo, err := repoAt(ws, src)
+			if err != nil {
+				return err
+			}
 			if err := moveRepo(ws, src, dst); err != nil {
+				return err
+			}
+			if err := alignSubmoduleName(ws, repo.Name, dst); err != nil {
 				return err
 			}
 			dropGitkeep(ws, kind.Path)
 			pruneEmptyParents(ws, src)
+			moveCommitMessage(ws, src, dst)
 			if ok, err := ws.UpdateAgent(); err != nil {
 				return err
 			} else if ok {
