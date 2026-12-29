@@ -1,0 +1,6 @@
+terraform {
+  # Partial configuration: envs/<env>/backend.hcl completes it.
+  backend "s3" {
+    bucket = "{{ .state_bucket }}"
+  }
+}

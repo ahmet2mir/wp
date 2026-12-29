@@ -1,0 +1,10 @@
+# {{ .description }}
+
+locals {
+  name = "{{ kebab .Name }}-${var.environment}"
+  tags = {
+    project     = "{{ .Project }}"
+    stack       = "{{ .Name }}"
+    environment = var.environment
+  }
+}

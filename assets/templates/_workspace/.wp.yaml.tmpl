@@ -1,0 +1,21 @@
+# wp workspace — https://github.com/ahmet2mir/wp
+#
+# Shared settings live in ~/.config/wp/config.yaml; anything set here
+# overrides them for this project only. `wp config` shows the result.
+project: {{ .Project }}
+
+# Remote pattern of the repositories `wp add` creates (not the URL of this
+# workspace, which is its git origin): {project}, {kind}, {name}.
+# remote: "git@gitlab.example.com:{{ .Project }}/{name}.git"
+# branch: main
+# agent: claude --model opus
+# template_dirs: [.wp/templates-extra]
+
+# Nested repositories `wp check` must not report as orphans.
+# ignore: [extras/upstream-clone]
+
+# Kinds added to, or replacing by name, the kinds of the user config.
+# kinds:
+#   terraform:
+#     path: deploy/terraform
+#     template: terraform

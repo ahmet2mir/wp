@@ -1,0 +1,40 @@
+# {{ .Project }}
+
+{{ .description }}
+
+This repository is the **workspace** of the project: it pins every
+repository as a git submodule and holds the agent instructions.
+
+```
+workspace/
+├── code/                  source code
+├── deploy/
+│   ├── envs/              deployments (one directory per environment)
+│   ├── terraform/         Terraform/OpenTofu stacks
+│   ├── packages/          OS packages
+│   ├── images/            container images
+│   ├── charts/            Helm charts
+│   └── puppet/            Puppet modules
+├── ci/                    CI/CD pipelines and components
+├── docs/                  documentation
+├── bin/                   workspace scripts
+├── AGENT.md               instructions for coding agents (CLAUDE.md imports it)
+└── .wp.yaml               wp manifest: kinds, templates, remotes
+```
+
+## Getting started
+
+```sh
+git clone --recurse-submodules <this repository> {{ .Project }}/workspace
+cd {{ .Project }}/workspace
+wp sync      # clone missing submodules, fast-forward clean repositories
+wp check     # every repository declared, present and in sync
+```
+
+## Adding a repository
+
+```sh
+wp add code my-service --url git@gitlab.example.com:{{ .Project }}/my-service.git
+wp add chart my-service          # scaffold a new chart from its template
+wp templates                     # available templates
+```

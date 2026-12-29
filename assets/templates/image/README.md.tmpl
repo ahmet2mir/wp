@@ -1,0 +1,9 @@
+# {{ .Name }}
+
+{{ .description }}, based on `{{ .base }}`.
+
+```sh
+make build   # podman (or docker) build
+make scan    # trivy, honouring .trivyignore
+make push
+```

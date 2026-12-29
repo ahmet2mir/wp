@@ -1,0 +1,18 @@
+# {{ .module }}
+
+{{ .summary }}.
+
+## Usage
+
+```puppet
+include {{ .module }}
+```
+
+Parameters are defaulted in `data/common.yaml` (Hiera module data).
+
+## Development
+
+```sh
+pdk validate
+pdk test unit
+```

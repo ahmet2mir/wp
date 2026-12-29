@@ -1,0 +1,73 @@
+# Terraform/OpenTofu stack: the built-in template that uses every template
+# feature, a reference for writing your own (copy it to
+# ~/.config/wp/templates/<name> or <workspace>/.wp/templates/<name>).
+#
+#   wp templates terraform          # show the questions
+#   wp add terraform network        # ask them
+#   wp add terraform network -y --set provider=vsphere --set environments=dev,prod
+#
+# Files: only *.tmpl are rendered (suffix dropped), others are copied as is.
+# Paths are always rendered: a path rendering an empty segment is skipped
+# (conditional files), and files under a `repeat` dir are rendered per item.
+#
+# Values always available: .Name .Project .Kind .Path .Remote .Branch
+# Functions: lower upper title snake kebab camel trim trimPrefix trimSuffix
+# replace split join contains hasPrefix hasSuffix quote default year now,
+# plus the text/template built-ins (eq, ne, and, or, not, index, len, printf).
+
+description: Terraform/OpenTofu stack with one directory per environment
+
+# Template delimiters. The default {{ }} is fine for HCL (which uses ${ }),
+# use other ones when rendered files contain {{ }} (Helm, Go templates):
+# delims: ["[[", "]]"]
+
+questions:
+  # string (default type); default is itself a template.
+  - name: description
+    prompt: Stack description
+    default: "{{ title .Name }} stack of {{ .Project }}"
+
+  # choice: answer with the value or its number.
+  - name: provider
+    prompt: Provider
+    type: choice
+    choices: [vsphere, aws, openstack]
+    default: vsphere
+
+  # string with help text and a default computed from another answer.
+  - name: provider_version
+    prompt: Provider version constraint
+    help: Pessimistic constraint, e.g. ~> 2.10
+    default: '{{ if eq .provider "aws" }}~> 5.0{{ else if eq .provider "openstack" }}~> 3.0{{ else }}~> 2.10{{ end }}'
+
+  # list: comma separated, becomes []string; drives the `repeat` below.
+  - name: environments
+    prompt: Environments
+    type: list
+    required: true
+    default: dev,staging,prod
+
+  # bool: y/yes/true/1/o/oui or n/no/false/0/non.
+  - name: remote_state
+    prompt: Store the state in a remote backend
+    type: bool
+    default: "true"
+
+  # when: only asked when it renders "true"; skipped answers are empty.
+  - name: state_bucket
+    prompt: State bucket
+    required: true
+    when: "{{ .remote_state }}"
+    default: "{{ .Project }}-tfstate"
+
+  # int: validated, asked again on a bad answer.
+  - name: replicas
+    prompt: Default number of instances
+    type: int
+    default: "1"
+
+# Render envs/{{ .env }}/ once per environment, with .env set to the item.
+repeat:
+  - dir: "envs/{{ .env }}"
+    over: environments
+    as: env

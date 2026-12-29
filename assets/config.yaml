@@ -1,0 +1,66 @@
+# wp user configuration — https://github.com/ahmet2mir/wp
+#
+# Shared by every project. A workspace overrides any of the settings below
+# (remote, branch, template_dirs, kinds, ignore, agent) in its .wp.yaml.
+
+# Directory holding the projects ($WP_ROOT wins).
+root: ~/workspaces/projects
+
+# Command run by `wp oa <project>` in the project workspace.
+agent: claude
+# Named alternatives: `wp oa <project> -a <name>`.
+# agents:
+#   codex: codex
+#   shell: [bash, -l]
+
+# Remote pattern of the repositories created by `wp add` (not the URL of a
+# workspace). Placeholders: {project}, {kind}, {name}; {name} is required.
+# remote: "git@gitlab.example.com:{project}/{name}.git"
+
+# Default branch of new repositories.
+branch: main
+
+# Extra template directories (relative to this file or absolute), searched
+# before <workspace>/.wp/templates, ~/.config/wp/templates and the built-in
+# templates.
+# template_dirs: [~/src/wp-templates]
+
+# A kind maps `wp add <kind> <name>` to <path>/<name> and a template.
+# template: "" (or no template) creates an empty repository; remote
+# overrides the remote pattern above. Defining kinds here replaces the
+# built-in list; a workspace adds or replaces kinds by name.
+kinds:
+  code:
+    path: code
+    description: application and library source code
+  deploy:
+    path: deploy/envs
+    template: deploy
+    description: deployments, one directory per environment
+  package:
+    path: deploy/packages
+    description: OS packages (rpm, deb)
+  terraform:
+    path: deploy/terraform
+    template: terraform
+    description: Terraform/OpenTofu stacks
+  image:
+    path: deploy/images
+    template: image
+    description: container images
+  chart:
+    path: deploy/charts
+    template: chart
+    description: Helm charts
+  puppet:
+    path: deploy/puppet
+    template: puppet
+    description: Puppet modules
+  ci:
+    path: ci
+    template: ci
+    description: CI/CD pipelines and components
+  docs:
+    path: docs
+    template: docs
+    description: documentation sites

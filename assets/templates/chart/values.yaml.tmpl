@@ -1,0 +1,59 @@
+# -- Number of pods.
+replicaCount: 1
+
+image:
+  # -- Image repository.
+  repository: [[ .image ]]
+  # -- Image tag, defaults to the chart appVersion.
+  tag: ""
+  # -- Image pull policy.
+  pullPolicy: IfNotPresent
+
+# -- Secrets used to pull the image.
+imagePullSecrets: []
+
+# -- Override the chart name.
+nameOverride: ""
+# -- Override the full name of the resources.
+fullnameOverride: ""
+
+service:
+  # -- Service type.
+  type: ClusterIP
+  # -- Service port.
+  port: [[ .port ]]
+
+ingress:
+  # -- Create an Ingress.
+  enabled: [[ .ingress ]]
+  # -- Ingress class.
+  className: ""
+  # -- Ingress annotations.
+  annotations: {}
+  # -- Ingress host.
+  host: [[ .Name ]].example.com
+  # -- TLS secret name, empty for none.
+  tlsSecretName: ""
+
+# -- Container resources.
+resources: {}
+
+# -- Pod security context.
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container security context.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# -- Node selector.
+nodeSelector: {}
+# -- Tolerations.
+tolerations: []
+# -- Affinity.
+affinity: {}

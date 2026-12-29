@@ -1,0 +1,44 @@
+# Deploy {{ .release }} with Helm: make <target> ENV=<env>
+ENV           ?=
+CHART         ?= {{ .chart }}
+CHART_VERSION ?= {{ .chartVersion }}
+RELEASE       ?= {{ .release }}
+ENVS          := $(notdir $(wildcard envs/*))
+
+ifneq ($(ENV),)
+ifeq ($(wildcard envs/$(ENV)/env.mk),)
+$(error unknown ENV=$(ENV), expected one of: $(ENVS))
+endif
+include envs/$(ENV)/env.mk
+endif
+
+HELM_ARGS = $(RELEASE) $(CHART) --version $(CHART_VERSION) \
+	--kube-context $(KUBE_CONTEXT) --namespace $(NAMESPACE) \
+	-f values.yaml -f envs/$(ENV)/values.yaml
+
+.PHONY: help envs check-env template diff deploy status rollback
+
+help:
+	@echo "usage: make template|diff|deploy|status|rollback ENV=<env>"
+	@echo "environments: $(ENVS)"
+
+envs:
+	@echo $(ENVS)
+
+check-env:
+	@test -n "$(ENV)" || { echo "ENV is required: $(ENVS)"; exit 1; }
+
+template: check-env
+	helm template $(HELM_ARGS)
+
+diff: check-env
+	helm diff upgrade --allow-unreleased $(HELM_ARGS)
+
+deploy: check-env
+	helm upgrade --install --create-namespace --atomic --wait $(HELM_ARGS)
+
+status: check-env
+	helm status $(RELEASE) --kube-context $(KUBE_CONTEXT) --namespace $(NAMESPACE)
+
+rollback: check-env
+	helm rollback $(RELEASE) --kube-context $(KUBE_CONTEXT) --namespace $(NAMESPACE)

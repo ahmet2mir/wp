@@ -1,0 +1,5 @@
+description: Documentation site (Zensical, Markdown)
+questions:
+  - name: title
+    prompt: Site title
+    default: "{{ .Project }} documentation"

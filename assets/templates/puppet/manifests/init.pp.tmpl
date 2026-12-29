@@ -1,0 +1,17 @@
+# @summary {{ .summary }}
+#
+# @param ensure
+#   Whether {{ .Name }} is present or absent.
+# @param package_name
+#   Name of the package to install.
+#
+# @example
+#   include {{ .module }}
+class {{ .module }} (
+  Enum['present', 'absent'] $ensure,
+  String[1] $package_name,
+) {
+  package { $package_name:
+    ensure => $ensure,
+  }
+}

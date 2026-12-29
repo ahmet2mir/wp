@@ -1,0 +1,4 @@
+environment = "{{ .env }}"
+{{- if eq .env "prod" }}
+replicas    = {{ if lt .replicas 2 }}2{{ else }}{{ .replicas }}{{ end }}
+{{- end }}

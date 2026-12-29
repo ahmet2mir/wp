@@ -1,0 +1,8 @@
+description: Go command line or service
+questions:
+  - name: module
+    prompt: Go module path
+    default: "{{ if and .Remote (not (hasPrefix \"/\" .Remote)) }}{{ replace \":\" \"/\" (trimPrefix \"git@\" (trimSuffix \".git\" .Remote)) }}{{ else }}example.com/{{ .Project }}/{{ .Name }}{{ end }}"
+  - name: goVersion
+    prompt: Go version
+    default: "1.25"

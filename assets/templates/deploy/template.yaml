@@ -1,0 +1,23 @@
+description: Helm deployment, one directory per environment (envs/<env>)
+questions:
+  - name: chart
+    prompt: Chart reference (OCI, repo/name or path)
+    default: "oci://registry.example.com/{{ .Project }}/charts/{{ .Name }}"
+  - name: chartVersion
+    prompt: Chart version
+    default: "0.1.0"
+  - name: release
+    prompt: Helm release name
+    default: "{{ .Name }}"
+  - name: namespace
+    prompt: Kubernetes namespace
+    default: "{{ .Project }}"
+  - name: environments
+    prompt: Environments
+    type: list
+    required: true
+    default: "dev,staging,prod"
+repeat:
+  - dir: "envs/{{ .env }}"
+    over: environments
+    as: env

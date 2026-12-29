@@ -1,0 +1,38 @@
+# Complete workspace manifest: <project>/workspace/.wp.yaml.
+#
+# Its presence marks the workspace root (wp walks up from the current
+# directory to find it). Only `project` is written by `wp init`; every other
+# key overrides ~/.config/wp/config.yaml for this project only.
+
+# Project name, used for {project} in remote patterns and by templates
+# (.Project). Default: the name of the project directory.
+project: infrapi
+
+# Scalars replace the user value. remote is the pattern of new repositories,
+# not the URL of this workspace (that is its git origin).
+remote: "git@gitlab.example.com:infra/infrapi/{name}.git"
+branch: develop
+agent: [claude, --model, opus]
+
+# Searched before the user template_dirs; relative to this workspace.
+# <workspace>/.wp/templates is always searched, no need to list it.
+template_dirs:
+  - templates/wp
+
+# Added to the user ignores.
+ignore:
+  - extras/upstream-clone
+  - code/vendor-fork
+
+# Added, or replaced by name. Here: chart uses a project template and
+# another remote, gateway is a new kind; the other user kinds are kept.
+kinds:
+  chart:
+    path: deploy/charts
+    template: infrapi-chart
+    remote: "git@gitlab.example.com:infra/infrapi/charts/{name}.git"
+    description: Helm charts (infrapi flavour)
+  gateway:
+    path: code/gateways
+    template: go
+    description: API gateways

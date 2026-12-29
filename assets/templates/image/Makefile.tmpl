@@ -1,0 +1,14 @@
+IMAGE   ?= {{ .registry }}
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.0.0)
+ENGINE  ?= $(shell command -v podman 2>/dev/null || echo docker)
+
+.PHONY: build scan push
+
+build:
+	$(ENGINE) build --build-arg VERSION=$(VERSION) -t $(IMAGE):$(VERSION) -f Containerfile .
+
+scan: build
+	trivy image --ignorefile .trivyignore --exit-code 1 --severity HIGH,CRITICAL $(IMAGE):$(VERSION)
+
+push:
+	$(ENGINE) push $(IMAGE):$(VERSION)

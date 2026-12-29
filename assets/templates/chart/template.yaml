@@ -1,0 +1,21 @@
+description: Helm chart (Deployment, Service, optional Ingress)
+# Helm templates use {{ }}: wp placeholders use [[ ]] in this template.
+delims: ["[[", "]]"]
+questions:
+  - name: description
+    prompt: Chart description
+    default: "Helm chart for [[ .Name ]]"
+  - name: image
+    prompt: Container image repository
+    default: "registry.example.com/[[ .Project ]]/[[ .Name ]]"
+  - name: appVersion
+    prompt: Application version
+    default: "0.1.0"
+  - name: port
+    prompt: Container port
+    type: int
+    default: "8080"
+  - name: ingress
+    prompt: Add an Ingress
+    type: bool
+    default: "false"

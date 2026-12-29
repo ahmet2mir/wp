@@ -1,0 +1,19 @@
+# {{ .Name }}
+
+GitLab CI/CD components.
+
+## {{ .component }}
+
+{{ .description }}.
+
+```yaml
+include:
+  - component: $CI_SERVER_FQDN/<group>/{{ .Name }}/{{ .component }}@<version>
+    inputs:
+      stage: {{ .stage }}
+```
+
+| Input | Default | Description |
+|---|---|---|
+| `stage` | `{{ .stage }}` | Stage of the job. |
+| `image` | `ubi9/ubi-minimal` | Image running the job. |

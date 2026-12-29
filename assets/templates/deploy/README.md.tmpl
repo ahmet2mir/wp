@@ -1,0 +1,18 @@
+# {{ .Name }}
+
+Deployment of `{{ .release }}` (chart `{{ .chart }}`) with Helm.
+
+| Environment | Directory |
+|---|---|
+{{- range .environments }}
+| {{ . }} | `envs/{{ . }}/` |
+{{- end }}
+
+```sh
+make diff ENV={{ index .environments 0 }}      # needs the helm-diff plugin
+make deploy ENV={{ index .environments 0 }}
+```
+
+`values.yaml` holds the shared values; `envs/<env>/values.yaml` overrides
+them and `envs/<env>/env.mk` sets the kube context and namespace. Add an
+environment by copying one of the `envs/` directories.

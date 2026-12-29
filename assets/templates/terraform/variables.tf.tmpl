@@ -1,0 +1,15 @@
+variable "environment" {
+  description = "Environment name ({{ join ", " .environments }})."
+  type        = string
+
+  validation {
+    condition     = contains([{{ range $i, $e := .environments }}{{ if $i }}, {{ end }}{{ quote $e }}{{ end }}], var.environment)
+    error_message = "Unknown environment."
+  }
+}
+
+variable "replicas" {
+  description = "Number of instances."
+  type        = number
+  default     = {{ .replicas }}
+}

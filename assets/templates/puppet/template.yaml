@@ -1,0 +1,11 @@
+description: Puppet module (typed parameters, Hiera module data)
+questions:
+  - name: module
+    prompt: Module name
+    default: "{{ snake .Name }}"
+  - name: author
+    prompt: Forge author (namespace)
+    default: "{{ snake .Project }}"
+  - name: summary
+    prompt: Summary
+    default: "Manage {{ .Name }}"

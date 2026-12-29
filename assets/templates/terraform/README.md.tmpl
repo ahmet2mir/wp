@@ -1,0 +1,9 @@
+# {{ .Name }}
+
+{{ .description }} ({{ .provider }}).
+
+```sh
+{{- range .environments }}
+tofu init{{ if $.remote_state }} -backend-config=envs/{{ . }}/backend.hcl{{ end }} && tofu plan -var-file=envs/{{ . }}/terraform.tfvars
+{{- end }}
+```

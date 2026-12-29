@@ -1,0 +1,15 @@
+spec:
+  inputs:
+    stage:
+      description: Stage of the job.
+      default: {{ .stage }}
+    image:
+      description: Image running the job.
+      default: registry.access.redhat.com/ubi9/ubi-minimal:9.5
+---
+# {{ .description }}
+"{{ .component }}":
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.image ]]
+  script:
+    - echo "{{ .component }} runs here"

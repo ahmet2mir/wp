@@ -1,0 +1,18 @@
+# Test the components of this project on every change, publish them to the
+# CI/CD catalogue on tags.
+stages: [{{ .stage }}, release]
+
+include:
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_PATH/{{ .component }}@$CI_COMMIT_SHA
+    inputs:
+      stage: {{ .stage }}
+
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  rules:
+    - if: $CI_COMMIT_TAG
+  script: echo "Releasing $CI_COMMIT_TAG"
+  release:
+    tag_name: $CI_COMMIT_TAG
+    description: Release $CI_COMMIT_TAG

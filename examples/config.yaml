@@ -1,0 +1,96 @@
+# Complete user configuration: ~/.config/wp/config.yaml ($WP_CONFIG).
+#
+# Every key is optional. This file is shared by all projects; a workspace
+# .wp.yaml overrides remote, branch, template_dirs, kinds, ignore and agent
+# (see workspace/.wp.yaml next to this file). `wp config` prints the result.
+#
+# Priority, lowest to highest:
+#   built-in defaults < this file < <project>/workspace/.wp.yaml
+#   (and for `wp oa`: < $WP_AGENT < -a <name> < -x <command>)
+
+# Directory holding the projects: `wp init <name>` creates <root>/<name>,
+# `wp o <name>` goes to <root>/<name>/workspace. $WP_ROOT wins.
+# Default: ~/workspaces/projects
+root: ~/workspaces/projects
+
+# Command `wp oa <project>` runs in the project workspace, as a string
+# (split on spaces) or a list. Default: claude
+agent: claude-code -s
+
+# Named alternatives: `wp oa <project> -a <name>`.
+agents:
+  claude: claude
+  opus: [claude, --model, opus]
+  codex: codex
+  shell: [bash, -l]
+
+# Origin of the repositories created by `wp add` (and the default remote of
+# the workspace repository asked by `wp init`). Placeholders:
+#   {project}  project name      {kind}  kind name      {name}  repository name
+# {name} is required (without it every new repository would get the same
+# origin); this is not the URL of a workspace. No spaces allowed. Default: none (new repositories have no origin and are
+# registered later with `wp adopt`).
+remote: "git@gitlab.example.com:{project}/{name}.git"
+
+# Branch of new repositories (and of the workspace). Default: main
+branch: main
+
+# Extra template directories, searched first (then <workspace>/.wp/templates,
+# ~/.config/wp/templates or $WP_TEMPLATES, then the built-in templates).
+# Relative paths are relative to this file; ~ and $VARS are expanded.
+template_dirs:
+  - ~/src/wp-templates
+  - templates-extra      # = ~/.config/wp/templates-extra (relative to this file)
+
+# Nested repositories `wp check` must not report as orphans, in every
+# workspace. Paths relative to the workspace; glob patterns allowed.
+ignore:
+  - extras/*
+
+# Kinds: `wp add <kind> <name>` creates <path>/<name>.
+#   path         directory of the repositories, relative to the workspace (required)
+#   template     template scaffolded by `wp add` without -t; empty = empty repository
+#   remote       remote pattern for this kind, overrides `remote`
+#   description  shown by `wp list --kinds`
+# Defining kinds here replaces the built-in list (so a kind can be removed);
+# a workspace adds or replaces kinds by name.
+kinds:
+  code:
+    path: code
+    description: application and library source code
+  deploy:
+    path: deploy/envs
+    template: deploy
+    remote: "git@gitlab.example.com:{project}/deploy-{name}.git"
+    description: deployments, one directory per environment
+  package:
+    path: deploy/packages
+    remote: "git@gitlab.example.com:packages/{name}.git"
+    description: OS packages (rpm, deb)
+  image:
+    path: deploy/images
+    template: image
+    remote: "git@gitlab.example.com:images/{name}.git"
+    description: container images
+  chart:
+    path: deploy/charts
+    template: chart
+    remote: "git@gitlab.example.com:charts/{name}.git"
+    description: Helm charts
+  puppet:
+    path: deploy/puppet
+    template: puppet
+    remote: "git@gitlab.example.com:puppet/{project}_{name}.git"
+    description: Puppet modules
+  terraform:
+    path: deploy/terraform
+    template: terraform        # built-in, see assets/templates/terraform
+    description: Terraform/OpenTofu stacks
+  ci:
+    path: ci
+    template: ci
+    description: CI/CD pipelines and components
+  docs:
+    path: docs
+    template: docs
+    description: documentation sites

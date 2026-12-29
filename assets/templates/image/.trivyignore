@@ -1,0 +1,5 @@
+# CVEs of packages shipped by the base image, until it is rebuilt.
+# One entry per CVE, with an expiry and the fixed version:
+#
+# # glibc 2.34-125.el9_5.8 fixes it
+# CVE-2025-0000 exp:2026-12-31

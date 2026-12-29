@@ -1,0 +1,177 @@
+package workspace
+
+import (
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Settings are shared by the user configuration (~/.config/wp/config.yaml)
+// and the workspace manifest (.wp.yaml); the workspace overrides the user.
+type Settings struct {
+	// Remote is the remote URL pattern of new repositories.
+	// Placeholders: {project}, {kind}, {name}.
+	Remote string `yaml:"remote,omitempty"`
+	// Branch is the default branch of new repositories.
+	Branch string `yaml:"branch,omitempty"`
+	// TemplateDirs are extra template directories, searched before
+	// <workspace>/.wp/templates, the user and the built-in templates.
+	// Relative paths are relative to the file declaring them.
+	TemplateDirs []string `yaml:"template_dirs,omitempty"`
+	// Kinds map `wp add <kind> <name>` to <path>/<name> and a template.
+	Kinds map[string]Kind `yaml:"kinds,omitempty"`
+	// Ignore lists paths (relative to the workspace) that `wp check` must not
+	// report as orphan repositories.
+	Ignore []string `yaml:"ignore,omitempty"`
+	// Agent is the command `wp oa <project>` (open-agent) runs in the workspace.
+	Agent Command `yaml:"agent,omitempty"`
+}
+
+// Command is a command line given in YAML either as a string ("claude -s")
+// or as a list (["claude", "-s"]).
+type Command []string
+
+// UnmarshalYAML accepts a string or a list.
+func (c *Command) UnmarshalYAML(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		*c = strings.Fields(n.Value)
+		return nil
+	case yaml.SequenceNode:
+		var list []string
+		if err := n.Decode(&list); err != nil {
+			return err
+		}
+		*c = list
+		return nil
+	}
+	return fmt.Errorf("line %d: expected a command string or list", n.Line)
+}
+
+// UserConfig is ~/.config/wp/config.yaml ($WP_CONFIG).
+type UserConfig struct {
+	// Root is the directory holding the projects.
+	Root string `yaml:"root,omitempty"`
+	// Agents are named alternatives: `wp oa <project> -a <name>`.
+	Agents   map[string]Command `yaml:"agents,omitempty"`
+	Settings `yaml:",inline"`
+}
+
+// UserConfigPath is $WP_CONFIG or ~/.config/wp/config.yaml.
+func UserConfigPath() string {
+	if p := os.Getenv("WP_CONFIG"); p != "" {
+		return p
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "wp", "config.yaml")
+}
+
+// LoadUser reads the user configuration; a missing file is not an error.
+func LoadUser() (UserConfig, error) {
+	var cfg UserConfig
+	p := UserConfigPath()
+	if p == "" {
+		return cfg, nil
+	}
+	data, err := os.ReadFile(p)
+	if os.IsNotExist(err) {
+		return cfg, nil
+	}
+	if err != nil {
+		return cfg, err
+	}
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		return cfg, fmt.Errorf("%s: %w", p, err)
+	}
+	cfg.Root = ExpandHome(cfg.Root)
+	if err := cfg.Settings.normalize(filepath.Dir(p)); err != nil {
+		return cfg, fmt.Errorf("%s: %w", p, err)
+	}
+	return cfg, nil
+}
+
+// normalize validates the settings and makes template dirs absolute.
+func (s *Settings) normalize(base string) error {
+	if strings.ContainsAny(s.Remote, " \t\n") {
+		return fmt.Errorf("remote %q: a URL pattern cannot contain spaces", s.Remote)
+	}
+	for i, d := range s.TemplateDirs {
+		d = ExpandHome(d)
+		if !filepath.IsAbs(d) {
+			d = filepath.Join(base, d)
+		}
+		s.TemplateDirs[i] = d
+	}
+	for name, k := range s.Kinds {
+		if k.Path == "" {
+			return fmt.Errorf("kind %q has no path", name)
+		}
+		if strings.ContainsAny(k.Remote, " \t\n") {
+			return fmt.Errorf("kind %q: remote %q cannot contain spaces", name, k.Remote)
+		}
+		k.Path = path.Clean(filepath.ToSlash(k.Path))
+		if path.IsAbs(k.Path) || strings.HasPrefix(k.Path, "..") {
+			return fmt.Errorf("kind %q: path %q must be inside the workspace", name, k.Path)
+		}
+		s.Kinds[name] = k
+	}
+	return nil
+}
+
+// Merge returns base overridden by over: scalars when set, kinds by name
+// (a kind set in over replaces the base kind of the same name), template
+// dirs and ignores are concatenated, over first.
+func Merge(base, over Settings) Settings {
+	out := base
+	if over.Remote != "" {
+		out.Remote = over.Remote
+	}
+	if over.Branch != "" {
+		out.Branch = over.Branch
+	}
+	if len(over.Agent) > 0 {
+		out.Agent = over.Agent
+	}
+	out.TemplateDirs = append(append([]string(nil), over.TemplateDirs...), base.TemplateDirs...)
+	out.Ignore = append(append([]string(nil), over.Ignore...), base.Ignore...)
+	out.Kinds = make(map[string]Kind, len(base.Kinds)+len(over.Kinds))
+	for n, k := range base.Kinds {
+		out.Kinds[n] = k
+	}
+	for n, k := range over.Kinds {
+		out.Kinds[n] = k
+	}
+	return out
+}
+
+// Defaults are the built-in settings, below the user configuration.
+func Defaults() Settings {
+	return Settings{Branch: "main", Kinds: DefaultKinds(), Agent: Command{"claude"}}
+}
+
+// Effective returns the settings of a workspace whose manifest holds ws:
+// built-in defaults, then the user configuration, then the workspace.
+// A user configuration defining kinds replaces the built-in kinds.
+func Effective(user Settings, ws Settings) Settings {
+	base := Defaults()
+	if len(user.Kinds) > 0 {
+		base.Kinds = nil
+	}
+	return Merge(Merge(base, user), ws)
+}
+
+// ExpandHome expands a leading ~ and environment variables.
+func ExpandHome(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		home, _ := os.UserHomeDir()
+		return filepath.Join(home, strings.TrimPrefix(p, "~"))
+	}
+	return os.ExpandEnv(p)
+}

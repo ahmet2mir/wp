@@ -1,0 +1,22 @@
+terraform {
+  required_version = ">= 1.6"
+
+  required_providers {
+{{- if eq .provider "vsphere" }}
+    vsphere = {
+      source  = "hashicorp/vsphere"
+      version = "{{ .provider_version }}"
+    }
+{{- else if eq .provider "aws" }}
+    aws = {
+      source  = "hashicorp/aws"
+      version = "{{ .provider_version }}"
+    }
+{{- else }}
+    openstack = {
+      source  = "terraform-provider-openstack/openstack"
+      version = "{{ .provider_version }}"
+    }
+{{- end }}
+  }
+}

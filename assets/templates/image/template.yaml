@@ -1,0 +1,11 @@
+description: Container image (Containerfile, .trivyignore, Makefile)
+questions:
+  - name: description
+    prompt: Image description
+    default: "{{ .Name }} container image"
+  - name: base
+    prompt: Base image (pinned tag)
+    default: registry.access.redhat.com/ubi9/ubi-minimal:9.5
+  - name: registry
+    prompt: Target image repository
+    default: "registry.example.com/{{ .Project }}/{{ .Name }}"

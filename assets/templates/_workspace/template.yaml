@@ -1,0 +1,9 @@
+description: Workspace skeleton rendered by wp init
+# .remote and .branch come from ~/.config/wp/config.yaml (wp config).
+questions:
+  - name: description
+    prompt: Project description (one line)
+    default: "The {{ .Project }} project"
+  - name: workspace_remote
+    prompt: Remote of the workspace repository itself (empty for none)
+    default: '{{ if .remote }}{{ replace "{project}" .Project (replace "{kind}" "workspace" (replace "{name}" "workspace" .remote)) }}{{ end }}'

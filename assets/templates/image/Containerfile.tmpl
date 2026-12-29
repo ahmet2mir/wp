@@ -1,0 +1,16 @@
+# {{ .description }}
+#
+# Reproducible build: the base image is pinned and packages are never
+# upgraded here (no dnf/microdnf upgrade). Base image CVEs go in
+# .trivyignore; the fix is a rebuilt base image.
+ARG BASE_IMAGE={{ .base }}
+FROM ${BASE_IMAGE}
+
+ARG VERSION=0.0.0
+LABEL org.opencontainers.image.title="{{ .Name }}" \
+      org.opencontainers.image.description="{{ .description }}" \
+      org.opencontainers.image.version="${VERSION}"
+
+# RUN microdnf install -y --nodocs <package>-<version> && microdnf clean all
+
+USER 1001

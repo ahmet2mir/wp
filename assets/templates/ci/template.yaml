@@ -1,0 +1,11 @@
+description: GitLab CI/CD component project (catalogue)
+questions:
+  - name: component
+    prompt: First component name
+    default: "{{ .Name }}"
+  - name: description
+    prompt: Component description
+    default: "{{ .Name }} CI/CD component"
+  - name: stage
+    prompt: Default stage
+    default: test
