@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -84,4 +85,40 @@ func FindProject(root, name string) (string, error) {
 		return "", fmt.Errorf("no project %q in %s", name, root)
 	}
 	return "", fmt.Errorf("project %q is declared by several workspaces: %v", name, matches)
+}
+
+// Conflicts returns, by workspace, why the project name it declares
+// collides with another project: several workspaces declare the name, or
+// it is the directory name of another project. A name that only differs
+// from its own directory is not a conflict.
+func Conflicts(root string, projects []Project) map[string]string {
+	byName := map[string][]string{}
+	for _, p := range projects {
+		byName[p.Name] = append(byName[p.Name], p.Workspace)
+	}
+	out := map[string]string{}
+	for _, p := range projects {
+		dir := filepath.Base(filepath.Dir(p.Workspace))
+		fix := ""
+		if p.Name != dir {
+			fix = fmt.Sprintf(" (fix: \"project: %s\" in %s?)", dir, filepath.Join(p.Workspace, ManifestName))
+		}
+		if all := byName[p.Name]; len(all) > 1 {
+			var others []string
+			for _, w := range all {
+				if w != p.Workspace {
+					others = append(others, w)
+				}
+			}
+			out[p.Workspace] = fmt.Sprintf("project %q is also declared by %s%s", p.Name, strings.Join(others, ", "), fix)
+			continue
+		}
+		if p.Name == dir {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(root, p.Name, "workspace")); err == nil && info.IsDir() {
+			out[p.Workspace] = fmt.Sprintf("declares project %q, the directory of another project%s", p.Name, fix)
+		}
+	}
+	return out
 }

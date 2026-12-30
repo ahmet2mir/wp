@@ -13,6 +13,8 @@ func TestUserAndWorkspaceMerge(t *testing.T) {
 	if err := os.WriteFile(user, []byte(`
 root: ~/p
 agent: claude-code -s
+agents:
+  aider: aider
 remote: "git@gitlab:{project}/{name}.git"
 template_dirs: [tpl]
 kinds:
@@ -45,6 +47,16 @@ kinds:
 	c := w.Config
 	if c.Branch != "develop" || c.Remote != "git@gitlab:{project}/{name}.git" || c.Agent[0] != "aider" {
 		t.Errorf("scalars: %+v", c.Settings)
+	}
+	if w.IgnoredAgent != "" {
+		t.Errorf("agent name ignored: %q", w.IgnoredAgent)
+	}
+	// A command in .wp.yaml is ignored: only the user config runs commands.
+	if err := os.WriteFile(filepath.Join(ws, ManifestName), []byte("project: demo\nagent: [sh, -c, evil]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w2, err := LoadAt(ws); err != nil || w2.Config.Agent[0] != "claude-code" || w2.IgnoredAgent != "sh -c evil" {
+		t.Errorf("workspace command: %+v %v", w2, err)
 	}
 	if len(c.Kinds) != 3 || c.Kinds["chart"].Path != "charts" || c.Kinds["code"].Path != "code" {
 		t.Errorf("kinds: %+v", c.Kinds)
@@ -167,5 +179,29 @@ func TestListAndFindProjects(t *testing.T) {
 	}
 	if _, err := FindProject(root, "missing"); err == nil {
 		t.Error("missing project found")
+	}
+	if c := Conflicts(root, projects); len(c) != 0 {
+		t.Errorf("a name that only differs from its directory is no conflict: %v", c)
+	}
+
+	// infrapi copied from wp: both declare wp.
+	mk("wp", "project: wp\n")
+	mk("copy", "project: wp\n")
+	// a name that is the directory of another project
+	mk("thief", "project: noname\n")
+	projects, _ = ListProjects(root)
+	c := Conflicts(root, projects)
+	ws := func(d string) string { return filepath.Join(root, d, "workspace") }
+	if len(c) != 3 {
+		t.Errorf("conflicts = %v", c)
+	}
+	if m := c[ws("copy")]; !strings.Contains(m, ws("wp")) || !strings.Contains(m, `"project: copy"`) {
+		t.Errorf("copy: %s", m)
+	}
+	if m := c[ws("wp")]; !strings.Contains(m, ws("copy")) || strings.Contains(m, "fix:") {
+		t.Errorf("wp: %s", m)
+	}
+	if m := c[ws("thief")]; !strings.Contains(m, "another project") || !strings.Contains(m, `"project: thief"`) {
+		t.Errorf("thief: %s", m)
 	}
 }

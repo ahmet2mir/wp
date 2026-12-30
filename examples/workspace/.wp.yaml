@@ -13,7 +13,7 @@ project: infrapi
 # not the URL of this workspace (that is its git origin).
 remote: "git@gitlab.example.com:infra/infrapi/{name}.git"
 branch: develop
-agent: [claude, --model, opus]
+agent: opus                     # a name of the user agents only, never a command
 
 # Searched before the user template_dirs; relative to this workspace.
 # <workspace>/.wp/templates is always searched, no need to list it.

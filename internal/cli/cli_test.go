@@ -270,32 +270,42 @@ func TestDeployTemplateRepeats(t *testing.T) {
 	}
 }
 
-func TestAgentCommand(t *testing.T) {
+func TestResolveAgent(t *testing.T) {
 	t.Setenv("WP_AGENT", "")
-	ucfg := workspace.UserConfig{Agents: map[string]workspace.Command{"codex": {"codex"}}}
+	box := &workspace.ContainerConfig{Image: "img", Command: workspace.Command{"/bin/claude"}}
+	ucfg := workspace.UserConfig{Agents: map[string]workspace.Agent{
+		"codex": {Command: workspace.Command{"codex"}},
+		"box":   {Container: box},
+	}}
 	ucfg.Agent = workspace.Command{"claude-code", "-s"}
 	ws := &workspace.Workspace{}
 	cases := []struct {
-		opts openOptions
-		ws   workspace.Command
-		want string
+		opts      openOptions
+		ws        workspace.Command
+		env       string
+		want      string
+		container bool
 	}{
-		{openOptions{}, nil, "claude-code -s"},
-		{openOptions{}, workspace.Command{"aider", "--yes"}, "aider --yes"},
-		{openOptions{agent: "codex"}, workspace.Command{"aider"}, "codex"},
-		{openOptions{exec: "bash -l", agent: "codex"}, nil, "bash -l"},
+		{openOptions{}, nil, "", "claude-code -s", false},
+		{openOptions{}, workspace.Command{"box"}, "", "/bin/claude", true},
+		{openOptions{agent: "codex"}, workspace.Command{"box"}, "", "codex", false},
+		{openOptions{exec: "bash -l", agent: "box"}, nil, "", "bash -l", true},
+		{openOptions{}, nil, "aider --yes", "aider --yes", false},
+		{openOptions{}, nil, "box", "/bin/claude", true},
 	}
 	for _, c := range cases {
+		t.Setenv("WP_AGENT", c.env)
 		ws.Config.Agent = c.ws
-		got, err := agentCommand(&c.opts, ucfg, ws)
-		if err != nil || strings.Join(got, " ") != c.want {
-			t.Errorf("%+v: got %v %v, want %s", c.opts, got, err, c.want)
+		got, err := resolveAgent(&c.opts, ucfg, ws)
+		if err != nil || strings.Join(got.Command, " ") != c.want || (got.Container != nil) != c.container {
+			t.Errorf("%+v %v: got %+v %v, want %s", c.opts, c.ws, got, err, c.want)
 		}
 	}
-	if got, _ := agentCommand(&openOptions{}, workspace.UserConfig{}, nil); strings.Join(got, " ") != "claude" {
+	t.Setenv("WP_AGENT", "")
+	if got, _ := resolveAgent(&openOptions{}, workspace.UserConfig{}, nil); strings.Join(got.Command, " ") != "claude" {
 		t.Errorf("default agent = %v", got)
 	}
-	if _, err := agentCommand(&openOptions{agent: "nope"}, ucfg, nil); err == nil {
+	if _, err := resolveAgent(&openOptions{agent: "nope"}, ucfg, nil); err == nil {
 		t.Error("unknown agent accepted")
 	}
 }

@@ -46,6 +46,10 @@ type Config struct {
 type Workspace struct {
 	Root   string // absolute path of workspace/
 	Config Config
+	// IgnoredAgent is the agent of .wp.yaml when it is not the name of an
+	// agent of the user configuration: a workspace, which the agent can
+	// write, cannot choose a command to run on the host.
+	IgnoredAgent string
 }
 
 // Find walks up from dir until it finds a directory holding .wp.yaml.
@@ -91,11 +95,18 @@ func LoadAt(root string) (*Workspace, error) {
 	if err := local.Settings.normalize(root); err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Join(root, ManifestName), err)
 	}
+	ignored := ""
+	if a := local.Agent; len(a) > 0 {
+		if _, ok := user.Agents[a[0]]; len(a) != 1 || !ok {
+			ignored = strings.Join(a, " ")
+			local.Agent = nil
+		}
+	}
 	cfg := Config{Project: local.Project, Settings: Effective(user.Settings, local.Settings)}
 	if cfg.Project == "" {
 		cfg.Project = filepath.Base(filepath.Dir(root))
 	}
-	return &Workspace{Root: root, Config: cfg}, nil
+	return &Workspace{Root: root, Config: cfg, IgnoredAgent: ignored}, nil
 }
 
 // ProjectDir is the parent of the workspace (holding config/, private/...).

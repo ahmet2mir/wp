@@ -21,6 +21,9 @@ func TestExampleConfigs(t *testing.T) {
 	if len(user.Agents) == 0 || user.Remote == "" || len(user.Kinds) < 9 {
 		t.Errorf("examples/config.yaml looks incomplete: %+v", user)
 	}
+	if a, ok := user.Agents[user.Agent[0]]; !ok || a.Container == nil || len(a.Container.Mounts) == 0 || len(a.Container.ExtraProjectArgs) == 0 {
+		t.Errorf("examples/config.yaml: the default agent %v is not a complete container", user.Agent)
+	}
 
 	ws := t.TempDir()
 	data, err := os.ReadFile("../../examples/workspace/.wp.yaml")
@@ -35,7 +38,7 @@ func TestExampleConfigs(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := w.Config
-	if c.Project != "infrapi" || c.Branch != "develop" || c.Agent[0] != "claude" {
+	if c.Project != "infrapi" || c.Branch != "develop" || c.Agent[0] != "opus" || w.IgnoredAgent != "" {
 		t.Errorf("overrides not applied: %+v", c.Settings)
 	}
 	if c.Kinds["chart"].Template != "infrapi-chart" || c.Kinds["gateway"].Path != "code/gateways" || c.Kinds["terraform"].Path == "" {

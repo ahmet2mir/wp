@@ -27,7 +27,8 @@ type Settings struct {
 	// Ignore lists paths (relative to the workspace) that `wp project check` must not
 	// report as orphan repositories.
 	Ignore []string `yaml:"ignore,omitempty"`
-	// Agent is the command `wp oa <project>` (open-agent) runs in the workspace.
+	// Agent is the default agent of `wp oa`: the name of an agent of the user
+	// configuration (agents:), or in the user configuration only a command.
 	Agent Command `yaml:"agent,omitempty"`
 	// AgentFile is the file (relative to the workspace) whose wp:repos block
 	// wp keeps up to date with the submodules; empty disables it.
@@ -70,8 +71,8 @@ func (c *Command) UnmarshalYAML(n *yaml.Node) error {
 type UserConfig struct {
 	// Root is the directory holding the projects.
 	Root string `yaml:"root,omitempty"`
-	// Agents are named alternatives: `wp oa <project> -a <name>`.
-	Agents map[string]Command `yaml:"agents,omitempty"`
+	// Agents are the named agents: commands or containers, see Agent.
+	Agents map[string]Agent `yaml:"agents,omitempty"`
 	// Init tunes `wp project new`.
 	Init     InitSettings `yaml:"init,omitempty"`
 	Settings `yaml:",inline"`
@@ -109,6 +110,13 @@ func LoadUser() (UserConfig, error) {
 	cfg.Root = ExpandHome(cfg.Root)
 	if err := cfg.Settings.normalize(filepath.Dir(p)); err != nil {
 		return cfg, fmt.Errorf("%s: %w", p, err)
+	}
+	for name, a := range cfg.Agents {
+		if a.Container != nil {
+			if err := a.Container.normalize(filepath.Dir(p)); err != nil {
+				return cfg, fmt.Errorf("%s: agents.%s: %w", p, name, err)
+			}
+		}
 	}
 	for _, d := range cfg.Init.Dirs {
 		if c := path.Clean(filepath.ToSlash(d)); c == "workspace" || c == "." || path.IsAbs(c) || strings.HasPrefix(c, "..") {

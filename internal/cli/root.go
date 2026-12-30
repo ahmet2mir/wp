@@ -31,11 +31,15 @@ func version() string {
 }
 
 type globals struct {
-	dir     string
-	project string
-	root    string
-	noColor bool
+	dir      string
+	project  string   // the first --project
+	projects []string // every --project (several: wp oa only)
+	root     string
+	noColor  bool
 }
+
+// multiProject marks the commands accepting several --project.
+const multiProject = "wp/multi-project"
 
 var g globals
 
@@ -65,15 +69,22 @@ agent (claude) there.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version(),
-		PersistentPreRun: func(*cobra.Command, []string) {
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			if g.noColor {
 				ui.DisableColor()
 			}
+			if len(g.projects) > 0 {
+				g.project = g.projects[0]
+			}
+			if len(g.projects) > 1 && cmd.Annotations[multiProject] == "" {
+				return fmt.Errorf("several --project: only wp oa accepts them")
+			}
+			return nil
 		},
 	}
 	showAliases(root)
 	root.PersistentFlags().StringVarP(&g.dir, "dir", "C", ".", "run as if wp was started in this directory")
-	root.PersistentFlags().StringVarP(&g.project, "project", "p", "", "act on the workspace of this project instead of the current one")
+	root.PersistentFlags().StringArrayVarP(&g.projects, "project", "p", nil, "act on the workspace of this project instead of the current one (repeatable for containers)")
 	root.PersistentFlags().StringVar(&g.root, "root", "", "directory holding the projects (default: $WP_ROOT, root of the config, ~/workspaces/projects)")
 	_ = root.MarkPersistentFlagDirname("root")
 	root.PersistentFlags().BoolVar(&g.noColor, "no-color", false, "disable colors (also NO_COLOR)")

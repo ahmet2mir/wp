@@ -138,6 +138,17 @@ func inspect(ws *workspace.Workspace, rep *Report, repo workspace.Repo, isSub bo
 		if workspace.DeclaredProject(ws.Root) == "" {
 			rep.add(Warn, "project", "%s has no project name: the project is not known to wp (add \"project: %s\")", workspace.ManifestName, ws.Config.Project)
 		}
+		root := filepath.Dir(ws.ProjectDir())
+		projects, _ := workspace.ListProjects(root)
+		if msg, ok := workspace.Conflicts(root, projects)[ws.Root]; ok {
+			rep.add(Warn, "project", "%s", msg)
+		}
+		for _, k := range workspace.IgnoredKeys(ws.Root) {
+			rep.add(Warn, "agent", "%s: %s ignored, only the user config defines agents", workspace.ManifestName, k)
+		}
+		if ws.IgnoredAgent != "" {
+			rep.add(Warn, "agent", "%s: agent %q ignored, it must name an agent of the user config (agents:)", workspace.ManifestName, ws.IgnoredAgent)
+		}
 		for _, p := range ws.RemoteProblems() {
 			rep.add(Warn, "remote", "%s", p)
 		}

@@ -29,16 +29,58 @@ init:
   dirs: [config, private, tests, trash]
   template: workspace
 
-# Command `wp oa <project>` runs in the project workspace, as a string
-# (split on spaces) or a list. Default: claude
-agent: claude-code -s
+# Default agent of `wp oa <project>`: the name of an agent below (or a
+# command). A workspace .wp.yaml may choose another agent by name, never a
+# command. $WP_AGENT and `wp oa -a <name>` win. Default: claude
+agent: claude-box
 
-# Named alternatives: `wp oa <project> -a <name>`.
+# The agents: `wp oa <project> -a <name>`. Defined here only: a workspace
+# .wp.yaml cannot define one (the agent can write it). An agent is either
+#   - a command, run on the host in the workspace (string or list, or
+#     {command: ...}); a script is a command too;
+#   - a container ({container: ...}): podman or docker holding only the
+#     workspaces of the projects, each at /workspace/<project>, one or
+#     several (`wp oa -p a -p b`), the agent starting in the first.
+#     The image is built outside wp; `wp oa --print` shows the command line.
 agents:
   claude: claude
   opus: [claude, --model, opus]
-  codex: codex
-  shell: [bash, -l]
+  codex: {command: [codex, --full-auto]}
+  claude-sh: [~/bin/claude-code.sh, -s, --]   # the workspace is the current directory
+
+  # A container: nothing but the workspaces is mounted unless listed in
+  # mounts. `wp oa` flags override it: --engine, --image, --workdir,
+  # --mount, -e, --oauth (--print shows the command). Placeholders: {user},
+  # {uid}, {gid}, {home} (home in the container), {host_home}, {tz}. This one
+  # reproduces a claude-code devcontainer.
+  claude-box:
+    container:
+      engine: auto                   # auto (podman, else docker), podman, docker
+      image: localhost/claude-code-devcontainer:latest    # required
+      hostname: claude-dev
+      workdir: /workspace            # default; each workspace at <workdir>/<project>
+      # home: /home/{user}           # default
+      # user: host                   # default: podman --userns=keep-id, docker --user uid:gid
+      # selinux: auto                # :z on the mounts when enforcing; on, off
+      # src[:dst][:ro|rw]: src under the host home, dst under the container
+      # home (default: as src); read only unless :rw; missing ro sources are
+      # skipped, missing rw sources created.
+      mounts:
+        - .gitconfig
+        - .gitignore
+        - .config/git
+        - .bashrc:.bashrc.host
+        - ~/.claude-containers:.claude:rw        # the agent's state, kept apart
+        - ~/.container-config:.config:rw
+      mounts_file: ~/.config/claude-code/mounts  # more read-only mounts, one per line
+      env:
+        CLAUDE_CONFIG_DIR: "{home}/.claude"
+      pass_env: [http_proxy, https_proxy, no_proxy, HTTP_PROXY, HTTPS_PROXY, NO_PROXY]   # TERM always
+      oauth_port: 33418              # published on 127.0.0.1 with --oauth (default 33418)
+      command: ["{home}/.local/bin/claude"]      # the agent in the container (default: claude)
+      wrapper: [/bin/bash, -c, '. "$HOME/.bashrc.d/oauth-relay.sh"; exec "$@"', bash]
+      extra_project_args: [--add-dir, "{path}"]  # per project after the first
+      # args: [--network=host]       # extra options of `<engine> run`
 
 # Origin of the repositories created by `wp repo add` (and the default remote of
 # the workspace repository asked by `wp project new`). Placeholders:

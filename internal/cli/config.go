@@ -42,9 +42,9 @@ func newConfigCmd() *cobra.Command {
 			fmt.Printf("# projects root: %s\n", defaultRoot())
 
 			out := struct {
-				Project  string                       `yaml:"project,omitempty"`
-				Agents   map[string]workspace.Command `yaml:"agents,omitempty"`
-				Settings workspace.Settings           `yaml:",inline"`
+				Project  string                     `yaml:"project,omitempty"`
+				Agents   map[string]workspace.Agent `yaml:"agents,omitempty"`
+				Settings workspace.Settings         `yaml:",inline"`
 			}{Agents: user.Agents}
 			if ws, err := loadWorkspace(); err == nil {
 				fmt.Printf("# workspace: %s\n", filepath.Join(ws.Root, workspace.ManifestName))

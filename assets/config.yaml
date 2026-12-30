@@ -17,10 +17,20 @@
 #   dirs: [config, private, tests, trash]   # next to workspace/
 #   template: workspace                     # rendered into workspace/; none: only .wp.yaml
 
-# Command run by `wp oa <project>` in the workspace. Default: claude
+# Default agent of `wp oa <project>`: a name of agents (or a command).
+# Default: claude
 # agent: claude
-# agents:                                   # wp oa <project> -a <name>
+# Agents, defined here only: a command run on the host in the workspace,
+# or a container holding only the workspaces (image built outside wp).
+# Full example: examples/config.yaml.
+# agents:
 #   codex: codex
+#   claude-box:
+#     container:
+#       image: localhost/claude-code:latest
+#       mounts: [.gitconfig, "~/.claude-containers:.claude:rw"]   # nothing by default
+#       env: {CLAUDE_CONFIG_DIR: "{home}/.claude"}
+#       extra_project_args: [--add-dir, "{path}"]
 
 # Remote pattern of the repositories created by `wp repo add` (not the URL of a
 # workspace). Placeholders: {project}, {kind}, {name}; {name} is required.

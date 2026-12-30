@@ -130,7 +130,10 @@ Commands are grouped by what they act on: `wp project …` (alias `p`),
 A project is known to wp (`wp project list`, `-p`, `wp o`, completion)
 only when its `workspace/.wp.yaml` declares its name, `project: <name>`:
 `wp project new` and `wp project get` write it, `wp st` warns when it is
-missing, and `wp project list` reports the directories without one.
+missing, and `wp project list` reports the directories without one. Both
+also warn about a conflicting name (a `.wp.yaml` copied from another
+project, say): a name declared by several workspaces, or the directory name
+of another project. A name that only differs from its own directory is fine.
 
 ```sh
 # daily shortcuts
@@ -207,7 +210,7 @@ A program cannot change the directory of its parent shell: without help
 | `get <url> [project]` | Clone an existing workspace into `<root>/<project>/workspace` with its submodules (on their tracked branch) and the `init.dirs`; the name comes from the URL (`…/infrapi/workspace.git` → `infrapi`) or `.wp.yaml`; a repository without `.wp.yaml` gets one, to commit. |
 | `list` (`ls`) | List the projects of the root directory. |
 | `open [project]` (`o`) | Go to the project workspace: a real `cd` with the `wp shell` function, a sub-shell otherwise; `--path` prints the directory. |
-| `agent [project] [-- args]` (`oa`) | `cd` into the workspace and `exec` the agent (`claude` by default, see configuration), after a one-line status summary. |
+| `agent [project...] [-- args]` (`oa`) | Run the default agent (or `-a <name>`) after a one-line status summary: a command `exec`'d in the workspace, or a container holding only the workspaces (several with `-p a -p b`). See [Agents](#agents). |
 | `status` (`st`) | Branch, sync state, changes and findings of every repository; local, no network, always exits 0. |
 | `check` | Fetch, then validate like `check-repo`: orphan, missing, URL mismatch, dirty, ahead/behind/diverged, no upstream, layout. Exit 1 on errors, 2 on warnings with `--strict`; `--json`, `--no-fetch`. |
 | `sync` | Fast-forward the workspace, clone missing submodules on their branch, fetch and fast-forward clean repositories. Never resets anything. |
@@ -230,6 +233,53 @@ A program cannot change the directory of its parent shell: without help
 | **Shortcuts** | `wp o`, `wp oa`, `wp st`, `wp sync`, `wp c` = `wp project open`, `agent`, `status`, `sync`, `commit`. |
 
 Remote repositories are never touched by any command.
+
+## Agents
+
+`wp oa <project>` runs the default agent of `~/.config/wp/config.yaml`.
+An agent is either a **command**, run on the host in the workspace (a
+script is a command too), or a **container** (podman or docker) that
+holds **only the workspaces**: no `config/`, no `private/`, no home,
+unless the agent mounts something. Each project is mounted at
+`/workspace/<project>`, one or several (`wp oa -p infrapi -p puppet`), the
+agent starting in the first one, so that it changes several projects with
+their local context and keeps the same paths either way.
+
+```yaml
+agent: claude-box                          # the default agent
+agents:
+  claude: claude                           # a command
+  claude-sh: [~/bin/claude-code.sh, -s, --]
+  claude-box:
+    container:
+      image: localhost/claude-code-devcontainer:latest   # built outside wp
+      mounts: [.gitconfig, "~/.claude-containers:.claude:rw"]   # nothing by default
+      env: {CLAUDE_CONFIG_DIR: "{home}/.claude"}
+      command: ["{home}/.local/bin/claude"]
+      extra_project_args: [--add-dir, "{path}"]           # the other projects
+```
+
+```sh
+wp oa infrapi -- --continue                # the default agent
+wp oa -p infrapi -p puppet --oauth         # both workspaces, MCP OAuth callback port
+wp oa infrapi -a claude                    # another agent
+wp oa infrapi -x bash                      # a shell in the agent's container, to try it
+wp oa infrapi --mount .ssh/known_hosts -e DEBUG=1 --print   # show the command line
+```
+
+A container takes `engine`, `image`, `hostname`, `workdir` (the workspaces are
+mounted at `<workdir>/<project>`, `/workspace/<project>` by default), `home`, `user`, `selinux`, `mounts` (`src[:dst][:ro|rw]`), `mounts_file`,
+`env`, `pass_env`, `oauth_port`, `command`, `wrapper`,
+`extra_project_args` and `args`; see
+[`examples/config.yaml`](examples/config.yaml). `--engine`, `--image`,
+`--workdir`, `--mount`, `-e` and `--oauth` override them for one run. wp
+runs as the host user (podman `--userns=keep-id`, docker `--user`) and
+relabels the mounts on SELinux.
+
+Agents are defined in the user config only. A workspace `.wp.yaml`, which
+the agent can write, may choose an agent **by name**, never a command nor
+a definition: otherwise an agent could escape its container at the next
+`wp oa`. wp ignores the rest and `wp st` warns.
 
 ## Migrating an existing project
 
@@ -273,9 +323,11 @@ root: ~/workspaces/projects                             # $WP_ROOT wins
 init:                                                   # what wp project new creates
   dirs: [config, private, tests, trash]                 #   next to workspace/
   template: workspace                                   #   rendered into workspace/
-agent: claude-code -s                                   # run by `wp oa <project>`
-agents:                                                 # `wp oa <project> -a <name>`
+agent: claude-box                                       # default agent of `wp oa`
+agents:                                                 # commands or containers, see Agents
   codex: codex
+  claude-box:
+    container: {image: localhost/claude-code:latest}
 remote: "git@gitlab.example.com:{project}/{name}.git"   # origin of new repositories
 branch: main
 template_dirs: [~/src/wp-templates]                     # relative to this file or absolute
@@ -291,7 +343,7 @@ kinds:                                                  # wp repo add <kind> <na
 # <project>/workspace/.wp.yaml: the project name, plus any override
 project: infrapi
 branch: develop                                         # scalars replace the user value
-agent: claude --model opus
+agent: codex                                            # by name only
 ignore: [extras/upstream-clone]                         # not reported as orphans
 kinds:                                                  # added, or replaced by name
   chart:
@@ -309,8 +361,8 @@ and [`examples/workspace/.wp.yaml`](examples/workspace/.wp.yaml).
 
 `template_dirs` and `ignore` are concatenated (workspace first). Remote
 patterns take `{project}`, `{kind}` and `{name}` (required) and cannot
-contain spaces. For `wp oa`, `$WP_AGENT`, `-a <name>` and `-x <command>`
-override the configured agent.
+contain spaces. For `wp oa`, `$WP_AGENT` (a name or a command), `-a <name>` and
+`-x <command>` override the configured agent.
 
 ## Templates
 
