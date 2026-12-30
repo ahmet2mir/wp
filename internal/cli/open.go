@@ -147,7 +147,7 @@ terminal, same signals): the former ":pc" shell function.
 Agents are defined in ~/.config/wp/config.yaml: a command, run on the
 host in the workspace, or a container (podman/docker) holding only the
 workspaces, each at /workspace/<project> (one project or several), the
-agent starting in the first:
+agent starting in /workspace:
 
   agent: claude-box                # the default agent
   agents:
@@ -157,7 +157,6 @@ agent starting in the first:
       container:
         image: localhost/claude-code:latest
         mounts: [.gitconfig]       # nothing but the workspaces by default
-        extra_project_args: [--add-dir, "{path}"]
 
 The agent is, first match wins: -a, $WP_AGENT (a name or a command), the
 agent of the project .wp.yaml (a name of agents: only), the agent of the

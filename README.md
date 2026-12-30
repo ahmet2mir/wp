@@ -242,7 +242,7 @@ script is a command too), or a **container** (podman or docker) that
 holds **only the workspaces**: no `config/`, no `private/`, no home,
 unless the agent mounts something. Each project is mounted at
 `/workspace/<project>`, one or several (`wp oa -p infrapi -p puppet`), the
-agent starting in the first one, so that it changes several projects with
+agent starting in `/workspace`, so that it changes several projects with
 their local context and keeps the same paths either way.
 
 ```yaml
@@ -256,7 +256,6 @@ agents:
       mounts: [.gitconfig, "~/.claude-containers:.claude:rw"]   # nothing by default
       env: {CLAUDE_CONFIG_DIR: "{home}/.claude"}
       command: ["{home}/.local/bin/claude"]
-      extra_project_args: [--add-dir, "{path}"]           # the other projects
 ```
 
 ```sh

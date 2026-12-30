@@ -35,7 +35,7 @@ func TestRunMinimal(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"podman", "run", "--rm", "-i", "--userns=keep-id",
-		"--volume", "/p/infrapi/workspace:/workspace/infrapi", "--workdir", "/workspace/infrapi",
+		"--volume", "/p/infrapi/workspace:/workspace/infrapi", "--workdir", "/workspace",
 		"--env", "TERM=xterm", "--env", "WP_PROJECT=infrapi", "--env", "WP_PROJECTS=infrapi",
 		"--env", "WP_WORKSPACE=/workspace/infrapi", "--env", "WP_WORKSPACES=/workspace/infrapi",
 		"localhost/cc:latest"}
@@ -71,7 +71,7 @@ func TestRunFull(t *testing.T) {
 	got := strings.Join(p.Argv, " ")
 	for _, want := range []string{
 		"docker run --rm -i -t --name wp-a-b-1 --hostname claude-dev --user 1000:1001 --env HOME=/home/ana",
-		"--volume /p/a/workspace:/workspace/a:z --volume /p/b/workspace:/workspace/b:z --workdir /workspace/a",
+		"--volume /p/a/workspace:/workspace/a:z --volume /p/b/workspace:/workspace/b:z --workdir /workspace --volume",
 		"--volume /home/ana/.gitconfig:/home/ana/.gitconfig:ro,z",
 		"--volume /home/ana/.bashrc:/home/ana/.bashrc.host:ro,z",
 		"--volume /home/ana/.claude-containers:/home/ana/.claude:z",
@@ -101,7 +101,7 @@ func TestRunShellAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(p.Argv, " ")
-	if strings.Contains(got, "keep-id") || !strings.Contains(got, "--volume /p/a/workspace:/src/a --workdir /src/a") || !strings.HasSuffix(got, "img /bin/bash") {
+	if strings.Contains(got, "keep-id") || !strings.Contains(got, "--volume /p/a/workspace:/src/a --workdir /src --env") || !strings.HasSuffix(got, "img /bin/bash") {
 		t.Errorf("argv = %s", got)
 	}
 	if _, err := Run(workspace.ContainerConfig{}, "podman", host(false), Options{Projects: []Project{{"a", "/x"}}}); err == nil {

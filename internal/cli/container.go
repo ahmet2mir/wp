@@ -28,7 +28,7 @@ var containerFlagNames = []string{"engine", "image", "workdir", "oauth", "mount"
 func (f *containerFlags) bind(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.engine, "engine", "", "container agent: engine, auto, podman or docker")
 	cmd.Flags().StringVar(&f.image, "image", "", "container agent: image to run")
-	cmd.Flags().StringVar(&f.workdir, "workdir", "", "container agent: directory of the workspaces, each at <workdir>/<project> (default /workspace)")
+	cmd.Flags().StringVar(&f.workdir, "workdir", "", "container agent: directory the agent starts in, each workspace at <workdir>/<project> (default /workspace)")
 	cmd.Flags().IntVar(&f.oauth, "oauth", 0, "container agent: publish the MCP OAuth callback port on 127.0.0.1 (--oauth: oauth_port, else 33418)")
 	cmd.Flags().Lookup("oauth").NoOptDefVal = "-1"
 	cmd.Flags().StringArrayVar(&f.mounts, "mount", nil, "container agent: also mount src[:dst][:ro|rw] (repeatable)")

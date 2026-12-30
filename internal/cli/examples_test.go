@@ -21,8 +21,8 @@ func TestExampleConfigs(t *testing.T) {
 	if len(user.Agents) == 0 || user.Remote == "" || len(user.Kinds) < 9 {
 		t.Errorf("examples/config.yaml looks incomplete: %+v", user)
 	}
-	if a, ok := user.Agents[user.Agent[0]]; !ok || a.Container == nil || len(a.Container.Mounts) == 0 || len(a.Container.ExtraProjectArgs) == 0 {
-		t.Errorf("examples/config.yaml: the default agent %v is not a complete container", user.Agent)
+	if a, ok := user.Agents[user.Agent[0]]; !ok || a.Container == nil || len(a.Container.Mounts) == 0 || len(a.Container.ExtraProjectArgs) != 0 {
+		t.Errorf("examples/config.yaml: the default agent %v must be a container with mounts and no extra_project_args", user.Agent)
 	}
 
 	ws := t.TempDir()

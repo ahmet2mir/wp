@@ -40,7 +40,7 @@ agent: claude-box
 #     {command: ...}); a script is a command too;
 #   - a container ({container: ...}): podman or docker holding only the
 #     workspaces of the projects, each at /workspace/<project>, one or
-#     several (`wp oa -p a -p b`), the agent starting in the first.
+#     several (`wp oa -p a -p b`), the agent starting in /workspace.
 #     The image is built outside wp; `wp oa --print` shows the command line.
 agents:
   claude: claude
@@ -79,7 +79,7 @@ agents:
       oauth_port: 33418              # published on 127.0.0.1 with --oauth (default 33418)
       command: ["{home}/.local/bin/claude"]      # the agent in the container (default: claude)
       wrapper: [/bin/bash, -c, '. "$HOME/.bashrc.d/oauth-relay.sh"; exec "$@"', bash]
-      extra_project_args: [--add-dir, "{path}"]  # per project after the first
+      # extra_project_args: [--dir, "{path}"]  # per project after the first; not needed by claude, which starts above them all
       # args: [--network=host]       # extra options of `<engine> run`
 
 # Origin of the repositories created by `wp repo add` (and the default remote of

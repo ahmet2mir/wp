@@ -26,7 +26,7 @@ type ContainerConfig struct {
 	Hostname string `yaml:"hostname,omitempty"`
 	// Workdir holds the workspaces: each one is mounted at
 	// <workdir>/<project>, one project or several, and the agent starts in
-	// the first one. Default: /workspace.
+	// <workdir> itself. Default: /workspace.
 	Workdir string `yaml:"workdir,omitempty"`
 	// Home is the home directory in the container. Default: /home/{user}.
 	Home string `yaml:"home,omitempty"`
@@ -58,7 +58,7 @@ type ContainerConfig struct {
 	Wrapper Command `yaml:"wrapper,omitempty"`
 	// ExtraProjectArgs are appended to the agent command once per project
 	// after the first, {path} being its workspace in the container:
-	// [--add-dir, "{path}"] for claude.
+	// [--dir, "{path}"]. Rarely needed, the agent starts above them all.
 	ExtraProjectArgs []string `yaml:"extra_project_args,omitempty"`
 	// Args are extra options of `<engine> run`.
 	Args []string `yaml:"args,omitempty"`

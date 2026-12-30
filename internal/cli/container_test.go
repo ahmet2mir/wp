@@ -74,7 +74,7 @@ agents:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "--volume "+wsA+":/workspace/infrapi --workdir /workspace/infrapi") || strings.Count(out, "--volume") != 1 || !strings.HasSuffix(strings.TrimSpace(out), "localhost/cc claude") {
+	if !strings.Contains(out, "--volume "+wsA+":/workspace/infrapi --workdir /workspace --env") || strings.Count(out, "--volume") != 1 || !strings.HasSuffix(strings.TrimSpace(out), "localhost/cc claude") {
 		t.Errorf("oa = %s", out)
 	}
 
@@ -84,7 +84,7 @@ agents:
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"--volume " + wsA + ":/workspace/infrapi --volume " + wsB + ":/workspace/puppet --workdir /workspace/infrapi",
+		"--volume " + wsA + ":/workspace/infrapi --volume " + wsB + ":/workspace/puppet --workdir /workspace --volume",
 		"--publish 127.0.0.1:33418:33418", "--env A=1",
 		"localhost/cc claude --add-dir /workspace/puppet --continue",
 	} {

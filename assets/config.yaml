@@ -30,7 +30,6 @@
 #       image: localhost/claude-code:latest
 #       mounts: [.gitconfig, "~/.claude-containers:.claude:rw"]   # nothing by default
 #       env: {CLAUDE_CONFIG_DIR: "{home}/.claude"}
-#       extra_project_args: [--add-dir, "{path}"]
 
 # Remote pattern of the repositories created by `wp repo add` (not the URL of a
 # workspace). Placeholders: {project}, {kind}, {name}; {name} is required.

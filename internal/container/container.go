@@ -285,7 +285,8 @@ func Run(cfg workspace.ContainerConfig, engine string, h Host, o Options) (*Plan
 		p.Paths = append(p.Paths, dst)
 		argv = append(argv, "--volume", pr.Workspace+":"+dst+opts(true))
 	}
-	p.Workdir = p.Paths[0]
+	// Start above the workspaces, not in the first one.
+	p.Workdir = workdir
 	argv = append(argv, "--workdir", p.Workdir)
 
 	// The user's mounts, nothing by default.
