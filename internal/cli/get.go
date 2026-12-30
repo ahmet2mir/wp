@@ -9,15 +9,14 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
 
 	"github.com/ahmet2mir/wp/internal/git"
+	"github.com/ahmet2mir/wp/internal/ui"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
 func newGetCmd() *cobra.Command {
 	var (
-		root         string
 		branch       string
 		jobs         int
 		noSubmodules bool
@@ -31,15 +30,19 @@ it (config/, private/...). Submodules with a branch in .gitmodules are
 checked out on it, as wp sync does. A repository without .wp.yaml gets
 one ("project: <name>"), so that wp manages it; commit it with wp c.
 
-  wp get git@github.com:infrapi/workspace.git          # -> <root>/infrapi
-  wp get git@gitlab.example.com:team/ops-workspace.git # -> <root>/ops
-  wp get <url> my-name --branch develop
+  wp project get git@github.com:infrapi/workspace.git          # -> <root>/infrapi
+  wp project get git@gitlab.example.com:team/ops-workspace.git # -> <root>/ops
+  wp project get <url> my-name --branch develop
 
 Without a project name, it comes from the URL: the repository name without
 .git and a -workspace suffix, or its group when the repository is just
 "workspace"; then the project of .wp.yaml wins when it differs.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			root := defaultRoot()
+			if err := os.MkdirAll(root, 0o755); err != nil {
+				return err
+			}
 			url := args[0]
 			name, explicit := "", len(args) == 2
 			if explicit {
@@ -52,7 +55,7 @@ Without a project name, it comes from the URL: the repository name without
 			}
 			projectDir := filepath.Join(root, name)
 			if _, err := os.Lstat(projectDir); err == nil {
-				return fmt.Errorf("%s already exists (wp o %s, or wp get %s <other-name>)", projectDir, name, url)
+				return fmt.Errorf("%s already exists (wp o %s, or wp project get %s <other-name>)", projectDir, name, url)
 			}
 			if err := os.MkdirAll(projectDir, 0o755); err != nil {
 				return err
@@ -64,13 +67,17 @@ Without a project name, it comes from the URL: the repository name without
 			if branch != "" {
 				cloneArgs = append(cloneArgs, "--branch", branch)
 			}
-			if err := git.RunStream(root, append(cloneArgs, "--", url, wsDir)...); err != nil {
+			if err := ui.Spin("cloning "+url, func() error {
+				_, err := git.Run(root, append(cloneArgs, "--", url, wsDir)...)
+				return err
+			}); err != nil {
 				_ = os.RemoveAll(projectDir)
-				return fmt.Errorf("git clone %s failed", url)
+				return err
 			}
+			fmt.Printf("  %s workspace %s\n", badge("clone"), dim(url))
 
 			// The project name recorded by the workspace wins over the guess.
-			if declared := declaredProject(wsDir); declared != "" && declared != name && !explicit && validName(declared) == nil {
+			if declared := workspace.DeclaredProject(wsDir); declared != "" && declared != name && !explicit && validName(declared) == nil {
 				target := filepath.Join(root, declared)
 				if _, err := os.Lstat(target); err != nil {
 					if err := os.Rename(projectDir, target); err != nil {
@@ -78,9 +85,9 @@ Without a project name, it comes from the URL: the repository name without
 					}
 					name, projectDir = declared, target
 					wsDir = filepath.Join(projectDir, "workspace")
-					fmt.Printf("  %s project %s (from %s)\n", green("name"), name, workspace.ManifestName)
+					fmt.Printf("  %s project %s (from %s)\n", badge("name"), name, workspace.ManifestName)
 				} else {
-					fmt.Printf("  %s %s declares project %q, but %s exists: kept %s\n", yellow("warn"), workspace.ManifestName, declared, target, name)
+					fmt.Printf("  %s %s declares project %q, but %s exists: kept %s\n", badge("warn"), workspace.ManifestName, declared, target, name)
 				}
 			}
 
@@ -99,8 +106,13 @@ Without a project name, it comes from the URL: the repository name without
 				if jobs > 0 {
 					update = append(update, "--jobs", strconv.Itoa(jobs))
 				}
-				if err := git.RunStream(wsDir, update...); err != nil {
-					fmt.Printf("  %s some submodules could not be cloned (retry: wp sync)\n", red("error"))
+				if err := ui.Spin("cloning the submodules", func() error {
+					_, err := git.Run(wsDir, update...)
+					return err
+				}); err != nil {
+					fmt.Printf("  %s some submodules could not be cloned (retry: wp sync): %s\n", badge("error"), firstLine(err))
+				} else if subs, _ := git.Submodules(wsDir); len(subs) > 0 {
+					fmt.Printf("  %s %d submodule(s)\n", badge("clone"), len(subs))
 				}
 				if subs, err := git.Submodules(wsDir); err == nil {
 					for _, s := range subs {
@@ -109,7 +121,7 @@ Without a project name, it comes from the URL: the repository name without
 							continue
 						}
 						if _, err := git.Run(dir, "checkout", "--quiet", s.Branch); err != nil {
-							fmt.Printf("  %s %s: cannot check out %s: %v\n", yellow("warn"), s.Path, s.Branch, err)
+							fmt.Printf("  %s %s: cannot check out %s: %v\n", badge("warn"), s.Path, s.Branch, err)
 						}
 					}
 				}
@@ -123,7 +135,18 @@ Without a project name, it comes from the URL: the repository name without
 					return err
 				}
 				fmt.Printf("  %s %s (the repository had none: commit it with wp c)\n",
-					green("create"), filepath.Join("workspace", workspace.ManifestName))
+					badge("create"), filepath.Join("workspace", workspace.ManifestName))
+			} else if workspace.DeclaredProject(wsDir) == "" {
+				// Without a name the project would not be known to wp.
+				data, err := os.ReadFile(manifest)
+				if err != nil {
+					return err
+				}
+				if err := os.WriteFile(manifest, append([]byte("project: "+name+"\n"), data...), 0o644); err != nil {
+					return err
+				}
+				fmt.Printf("  %s %s: project %s added (commit it with wp c)\n",
+					badge("update"), filepath.Join("workspace", workspace.ManifestName), name)
 			}
 			ws, err := workspace.LoadAt(wsDir)
 			if err != nil {
@@ -133,11 +156,10 @@ Without a project name, it comes from the URL: the repository name without
 				return err
 			}
 			checkSummary(ws)
-			fmt.Printf("\nNext:\n  wp o %s\n  wp check\n", name)
+			fmt.Printf("\nNext:\n  wp o %s\n  wp project check\n", name)
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&root, "root", defaultRoot(), "directory holding projects ($WP_ROOT)")
 	cmd.Flags().StringVarP(&branch, "branch", "b", "", "branch of the workspace to clone")
 	cmd.Flags().IntVarP(&jobs, "jobs", "j", 8, "submodules cloned in parallel")
 	cmd.Flags().BoolVar(&noSubmodules, "no-submodules", false, "clone the workspace only (wp sync clones the rest later)")
@@ -166,19 +188,4 @@ func projectFromURL(url string) string {
 		return segments[len(segments)-2]
 	}
 	return base
-}
-
-// declaredProject reads the project field of .wp.yaml ("" when absent).
-func declaredProject(wsDir string) string {
-	data, err := os.ReadFile(filepath.Join(wsDir, workspace.ManifestName))
-	if err != nil {
-		return ""
-	}
-	var m struct {
-		Project string `yaml:"project"`
-	}
-	if yaml.Unmarshal(data, &m) != nil {
-		return ""
-	}
-	return m.Project
 }

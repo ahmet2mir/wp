@@ -2,3 +2,4 @@
 /dist/
 # The global gitignore may exclude .claude/; the example workspace template needs it.
 !/examples/templates/workspace/.claude/
+trash/

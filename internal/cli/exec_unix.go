@@ -13,7 +13,7 @@ func replaceProcess(bin string, argv, env []string) error {
 	return syscall.Exec(bin, argv, env)
 }
 
-// defaultShell is the interactive shell `wp open` starts without the shell
+// defaultShell is the interactive shell `wp o` starts without the shell
 // function: $SHELL, else /bin/sh.
 func defaultShell() []string {
 	if sh := os.Getenv("SHELL"); sh != "" {

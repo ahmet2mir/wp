@@ -22,12 +22,12 @@ func newMvCmd() *cobra.Command {
 updates .gitmodules; the submodule name follows the new path and the
 pending commit message is renamed. The name defaults to the current one.
 
-  wp mv deploy/chart/infrapi chart       # -> deploy/charts/infrapi
-  wp mv ci ci/pipelines                  # ci/ was a repository: -> ci/pipelines
-  wp mv code/old-name code/new-name      # rename
+  wp repo mv deploy/chart/infrapi chart       # -> deploy/charts/infrapi
+  wp repo mv ci ci/pipelines                  # ci/ was a repository: -> ci/pipelines
+  wp repo mv code/old-name code/new-name      # rename
 
 Nothing is committed: the move is staged in the workspace (write
-.commits/workspace.txt, then wp commit).`,
+.commits/workspace.txt, then wp c).`,
 		Args: cobra.ExactArgs(2),
 		ValidArgsFunction: func(cmd *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 			ws, err := loadWorkspace()
@@ -73,7 +73,7 @@ Nothing is committed: the move is staged in the workspace (write
 			if _, err := os.Lstat(absDst); err == nil {
 				return fmt.Errorf("%s already exists", dst)
 			}
-			fmt.Printf("%s %s -> %s\n", blue("move"), src, bold(dst))
+			fmt.Printf("%s %s -> %s\n", badge("move"), src, bold(dst))
 			if dryRun {
 				return nil
 			}
@@ -96,10 +96,10 @@ Nothing is committed: the move is staged in the workspace (write
 			if ok, err := ws.UpdateAgent(); err != nil {
 				return err
 			} else if ok {
-				fmt.Printf("  %s %s repository table\n", green("update"), ws.Config.AgentFile)
+				fmt.Printf("  %s %s repository table\n", badge("update"), ws.Config.AgentFile)
 			}
-			fmt.Printf("  %s staged in the workspace: describe it in %s, then wp commit\n",
-				dim("next"), relPath(ws, ws.CommitFile(".")))
+			fmt.Printf("  %s staged in the workspace: describe it in %s, then wp c\n",
+				badge("next"), relPath(ws, ws.CommitFile(".")))
 			return nil
 		},
 	}
@@ -129,7 +129,7 @@ func findRepo(ws *workspace.Workspace, arg string) (string, error) {
 	}
 	switch len(matches) {
 	case 0:
-		return "", fmt.Errorf("no submodule matches %q (see wp list)", arg)
+		return "", fmt.Errorf("no submodule matches %q (see wp repo list)", arg)
 	case 1:
 		return matches[0], nil
 	}

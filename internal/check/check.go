@@ -98,7 +98,7 @@ func Run(ws *workspace.Workspace, opts Options) ([]*Report, error) {
 	for _, p := range nested {
 		if !declared[p] && !ws.Ignored(p) {
 			rep := &Report{Path: p, Kind: ws.KindOf(p)}
-			rep.add(Error, "orphan", "git repository not declared in .gitmodules (fix: wp adopt %s)", p)
+			rep.add(Error, "orphan", "git repository not declared in .gitmodules (fix: wp repo adopt %s)", p)
 			reports = append(reports, rep)
 		}
 	}
@@ -131,10 +131,13 @@ func Run(ws *workspace.Workspace, opts Options) ([]*Report, error) {
 
 func inspect(ws *workspace.Workspace, rep *Report, repo workspace.Repo, isSub bool, opts Options) {
 	if _, err := os.Stat(ws.CommitFile(rep.Path)); err == nil {
-		rep.add(Info, "message", "prepared commit message in %s/ (wp commit)", ws.Config.CommitsDir)
+		rep.add(Info, "message", "prepared commit message in %s/ (wp c)", ws.Config.CommitsDir)
 	}
 	dir := filepath.Join(ws.Root, filepath.FromSlash(rep.Path))
 	if rep.Path == "." {
+		if workspace.DeclaredProject(ws.Root) == "" {
+			rep.add(Warn, "project", "%s has no project name: the project is not known to wp (add \"project: %s\")", workspace.ManifestName, ws.Config.Project)
+		}
 		for _, p := range ws.RemoteProblems() {
 			rep.add(Warn, "remote", "%s", p)
 		}

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ahmet2mir/wp/internal/git"
-	"github.com/ahmet2mir/wp/internal/scaffold"
+	"github.com/ahmet2mir/wp/internal/ui"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
@@ -34,12 +33,12 @@ Refused when work would be lost: uncommitted or untracked changes, commits
 on no remote (any local branch) or a stash; --force deletes anyway. The
 remote repository is never touched.
 
-  wp del deploy/charts/old          # asks for confirmation
-  wp del old -y                     # no question (required without a terminal)
-  wp del old --keep                 # unregister only, keep the files (an orphan)
-  wp del old -n                     # show what would be done
+  wp repo del deploy/charts/old          # asks for confirmation
+  wp repo del old -y                     # no question (required without a terminal)
+  wp repo del old --keep                 # unregister only, keep the files (an orphan)
+  wp repo del old -n                     # show what would be done
 
-Nothing is committed: describe it in the workspace message, then wp commit.`,
+Nothing is committed: describe it in the workspace message, then wp c.`,
 		Args: cobra.ExactArgs(1),
 		ValidArgsFunction: func(cmd *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 			ws, err := loadWorkspace()
@@ -80,12 +79,14 @@ Nothing is committed: describe it in the workspace message, then wp commit.`,
 				return nil
 			}
 			if !yes {
-				if !scaffold.IsTerminal(os.Stdin) {
+				if !ui.CanPrompt() {
 					return fmt.Errorf("confirmation needed: run it in a terminal or pass -y")
 				}
-				fmt.Fprintf(os.Stderr, "%s %s? [y/N] ", action, rel)
-				answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-				if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" && a != "o" && a != "oui" {
+				ok, err := ui.Confirm(fmt.Sprintf("%s %s?", strings.ToUpper(action[:1])+action[1:], rel), "Delete")
+				if err != nil && err != ui.ErrCancelled {
+					return err
+				}
+				if !ok {
 					fmt.Println("cancelled")
 					return nil
 				}
@@ -106,7 +107,7 @@ Nothing is committed: describe it in the workspace message, then wp commit.`,
 					return err
 				}
 				_, _ = git.Run(ws.Root, "config", "--remove-section", "submodule."+repo.Name)
-				fmt.Printf("  %s %s is now an orphan repository (wp adopt %s registers it again)\n", dim("note"), rel, rel)
+				fmt.Printf("  %s %s is now an orphan repository (wp repo adopt %s registers it again)\n", badge("note"), rel, rel)
 			} else if err := deleteSubmodule(ws, repo, dir); err != nil {
 				return err
 			}
@@ -115,15 +116,15 @@ Nothing is committed: describe it in the workspace message, then wp commit.`,
 				if err := os.Remove(msg); err != nil {
 					return err
 				}
-				fmt.Printf("  %s pending message %s removed\n", yellow("warn"), relPath(ws, msg))
+				fmt.Printf("  %s pending message %s removed\n", badge("warn"), relPath(ws, msg))
 			}
 			if ok, err := ws.UpdateAgent(); err != nil {
 				return err
 			} else if ok {
-				fmt.Printf("  %s %s repository table\n", green("update"), ws.Config.AgentFile)
+				fmt.Printf("  %s %s repository table\n", badge("update"), ws.Config.AgentFile)
 			}
-			fmt.Printf("  %s staged in the workspace: describe it in %s, then wp commit\n",
-				dim("next"), relPath(ws, ws.CommitFile(".")))
+			fmt.Printf("  %s staged in the workspace: describe it in %s, then wp c\n",
+				badge("next"), relPath(ws, ws.CommitFile(".")))
 			return nil
 		},
 	}

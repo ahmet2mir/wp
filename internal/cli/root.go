@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ahmet2mir/wp/internal/scaffold"
+	"github.com/ahmet2mir/wp/internal/ui"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
@@ -31,6 +32,8 @@ func version() string {
 
 type globals struct {
 	dir     string
+	project string
+	root    string
 	noColor bool
 }
 
@@ -64,36 +67,39 @@ agent (claude) there.`,
 		Version:       version(),
 		PersistentPreRun: func(*cobra.Command, []string) {
 			if g.noColor {
-				colorEnabled = false
+				ui.DisableColor()
 			}
 		},
 	}
 	showAliases(root)
 	root.PersistentFlags().StringVarP(&g.dir, "dir", "C", ".", "run as if wp was started in this directory")
+	root.PersistentFlags().StringVarP(&g.project, "project", "p", "", "act on the workspace of this project instead of the current one")
+	root.PersistentFlags().StringVar(&g.root, "root", "", "directory holding the projects (default: $WP_ROOT, root of the config, ~/workspaces/projects)")
+	_ = root.MarkPersistentFlagDirname("root")
 	root.PersistentFlags().BoolVar(&g.noColor, "no-color", false, "disable colors (also NO_COLOR)")
-	root.AddCommand(
-		newInitCmd(),
-		newAddCmd(),
-		newAdoptCmd(),
-		newMvCmd(),
-		newDelCmd(),
-		newRenameCmd(),
-		newGetCmd(),
-		newCheckCmd(),
-		newSyncCmd(),
-		newListCmd(),
-		newForeachCmd(),
-		newTemplatesCmd(),
-		newAgentCmd(),
-		newPathCmd(),
-		newOpenCmd(),
-		newOpenAgentCmd(),
-		newShellCmd(),
-		newProjectsCmd(),
-		newDepsCmd(),
-		newCommitCmd(),
-		newConfigCmd(),
+	root.AddGroup(
+		&cobra.Group{ID: "main", Title: "Commands:"},
+		&cobra.Group{ID: "short", Title: "Shortcuts:"},
 	)
+	for _, c := range []*cobra.Command{newProjectCmd(), newRepoCmd(), newTemplateCmd(), newConfigCmd(), newShellCmd()} {
+		c.GroupID = "main"
+		root.AddCommand(c)
+	}
+	for _, c := range []*cobra.Command{
+		shortcut(newOpenCmd(), "o [project]", "wp project open: go to a project"),
+		shortcut(newOpenAgentCmd(), "oa [project] [-- agent args...]", "wp project agent: run the agent in a project"),
+		shortcut(newStatusCmd(), "st", "wp project status"),
+		shortcut(newSyncCmd(), "sync", "wp project sync"),
+		shortcut(newCommitCmd(), "c [repo...]", "wp project commit"),
+	} {
+		c.GroupID = "short"
+		root.AddCommand(c)
+	}
+	root.SetHelpCommandGroupID("main")
+	root.SetCompletionCommandGroupID("main")
+	root.RegisterFlagCompletionFunc("project", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+		return projectNames(), cobra.ShellCompDirectiveNoFileComp
+	})
 	return root
 }
 
@@ -121,8 +127,74 @@ func showAliases(root *cobra.Command) {
 		"{{rpad .Name .NamePadding }}", "{{rpad (cmdNames .) (cmdNamesPadding .) }}"))
 }
 
+// loadWorkspace loads the workspace of --project, or the one containing
+// the current directory (-C).
 func loadWorkspace() (*workspace.Workspace, error) {
+	if g.project != "" {
+		if err := validName(g.project); err != nil {
+			return nil, err
+		}
+		dir, err := workspace.FindProject(defaultRoot(), g.project)
+		if err != nil {
+			return nil, err
+		}
+		return workspace.LoadAt(dir)
+	}
 	return workspace.Load(g.dir)
+}
+
+// shortcut renames a command for its top-level shortcut.
+func shortcut(cmd *cobra.Command, use, short string) *cobra.Command {
+	cmd.Use, cmd.Short, cmd.Aliases = use, short, nil
+	return cmd
+}
+
+// as renames a command inside a group.
+func as(cmd *cobra.Command, use string, aliases ...string) *cobra.Command {
+	cmd.Use, cmd.Aliases = use, aliases
+	return cmd
+}
+
+func newProjectCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "project",
+		Aliases: []string{"p"},
+		Short:   "Create, clone, open, check, sync and delete projects",
+	}
+	cmd.AddCommand(
+		as(newInitCmd(), "new [project | path]", "init"),
+		newGetCmd(),
+		as(newProjectsCmd(), "list", "ls"),
+		as(newOpenCmd(), "open [project]", "o"),
+		as(newOpenAgentCmd(), "agent [project] [-- agent args...]", "oa"),
+		newStatusCmd(),
+		newCheckCmd(),
+		newSyncCmd(),
+		as(newCommitCmd(), "commit [repo...]", "c"),
+		newProjectDelCmd(),
+		as(newAgentCmd(), "refresh"),
+	)
+	return cmd
+}
+
+func newRepoCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "repo",
+		Aliases: []string{"r"},
+		Short:   "Add, adopt, move, rename, delete and update the repositories of a project",
+	}
+	cmd.AddCommand(
+		newAddCmd(),
+		newAdoptCmd(),
+		as(newDelCmd(), "del <repo>", "rm"),
+		newMvCmd(),
+		newRenameCmd(),
+		as(newListCmd(), "list", "ls"),
+		newPathCmd(),
+		newDepsCmd(),
+		as(newForeachCmd(), "exec [flags] -- <command> [args...]", "foreach"),
+	)
+	return cmd
 }
 
 // registry returns the template search path of a workspace (ws may be nil):
@@ -136,20 +208,20 @@ func registry(ws *workspace.Workspace) *scaffold.Registry {
 	} else if u, err := workspace.LoadUser(); err == nil {
 		dirs = u.TemplateDirs
 	}
-	for _, d := range dirs {
-		if s, ok := scaffold.DirSource(d, d); ok {
+	add := func(origin, dir string) {
+		r.Searched = append(r.Searched, dir)
+		if s, ok := scaffold.DirSource(origin, dir); ok {
 			r.Sources = append(r.Sources, s)
 		}
+	}
+	for _, d := range dirs {
+		add(d, d)
 	}
 	if ws != nil {
-		if s, ok := scaffold.DirSource("workspace", filepath.Join(ws.Root, ".wp", "templates")); ok {
-			r.Sources = append(r.Sources, s)
-		}
+		add("workspace", filepath.Join(ws.Root, ".wp", "templates"))
 	}
 	if dir := scaffold.UserDir(); dir != "" {
-		if s, ok := scaffold.DirSource("user", dir); ok {
-			r.Sources = append(r.Sources, s)
-		}
+		add("user", dir)
 	}
 	return r
 }
@@ -167,12 +239,19 @@ func parseSets(sets []string) (map[string]any, error) {
 	return values, nil
 }
 
-// asker returns the interactive prompter, or nil to keep defaults.
+// formAsker asks template questions with huh forms.
+type formAsker struct{}
+
+func (formAsker) Ask(q scaffold.Question, def string) (string, error) {
+	return ui.Ask(ui.Question{Name: q.Name, Prompt: q.Prompt, Help: q.Help, Type: q.Type, Choices: q.Choices, Required: q.Required}, def)
+}
+
+// asker returns the interactive form asker, or nil to keep defaults.
 func asker(yes bool) scaffold.Asker {
-	if yes || !scaffold.IsTerminal(os.Stdin) {
+	if yes || !ui.CanPrompt() {
 		return nil
 	}
-	return scaffold.NewPrompter(os.Stdin, os.Stderr)
+	return formAsker{}
 }
 
 // exitError carries a specific exit code.

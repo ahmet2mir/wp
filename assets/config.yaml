@@ -1,7 +1,7 @@
 # wp user configuration: ~/.config/wp/config.yaml ($WP_CONFIG)
 # https://github.com/ahmet2mir/wp
 #
-# wp imposes no structure: the kinds, the templates and what `wp init`
+# wp imposes no structure: the kinds, the templates and what `wp project new`
 # creates are all defined here, and each workspace .wp.yaml can override
 # remote, branch, template_dirs, kinds, ignore, agent, agent_file and
 # commits_dir. Everything below is commented out: uncomment what you need.
@@ -11,7 +11,7 @@
 # Directory holding the projects ($WP_ROOT wins). Default: ~/workspaces/projects
 # root: ~/workspaces/projects
 
-# `wp init <project>` creates <root>/<project>/workspace/ (git superproject),
+# `wp project new <project>` creates <root>/<project>/workspace/ (git superproject),
 # plus:
 # init:
 #   dirs: [config, private, tests, trash]   # next to workspace/
@@ -22,7 +22,7 @@
 # agents:                                   # wp oa <project> -a <name>
 #   codex: codex
 
-# Remote pattern of the repositories created by `wp add` (not the URL of a
+# Remote pattern of the repositories created by `wp repo add` (not the URL of a
 # workspace). Placeholders: {project}, {kind}, {name}; {name} is required.
 # remote: "git@gitlab.example.com:{project}/{name}.git"
 
@@ -33,23 +33,23 @@
 # <workspace>/.wp/templates and ~/.config/wp/templates ($WP_TEMPLATES).
 # template_dirs: [~/src/wp-templates]
 
-# File whose wp:repos block lists the submodules (kept up to date by wp add,
+# File whose wp:repos block lists the submodules (kept up to date by wp repo add,
 # adopt, mv, sync). Default: none
 # agent_file: AGENT.md
 
-# Directory of the prepared commit messages (wp commit). Default: .commits
+# Directory of the prepared commit messages (wp c). Default: .commits
 # commits_dir: .commits
 
-# Nested repositories `wp check` must not report as orphans.
+# Nested repositories `wp project check` must not report as orphans.
 # ignore: [extras/*]
 
-# Kinds: `wp add <kind> <name>` creates <path>/<name>, scaffolded from
+# Kinds: `wp repo add <kind> <name>` creates <path>/<name>, scaffolded from
 # template (none: empty repository); remote overrides the pattern above.
 # A template is a name (template dirs), a local ./dir, or a remote source
 # fetched with go-getter, Terraform syntax, cached until
-# `wp templates --update`:
+# `wp template update`:
 #   git@gitlab.example.com:templates/all.git//chart?ref=v1.2.0
-# Without kinds, wp add has nothing to create and wp check skips layout.
+# Without kinds, wp repo add has nothing to create and wp project check skips layout.
 # kinds:
 #   code:
 #     path: code

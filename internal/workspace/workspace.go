@@ -25,7 +25,7 @@ const ManifestName = ".wp.yaml"
 type Kind struct {
 	// Path of the directory holding the repositories, relative to the workspace.
 	Path string `yaml:"path"`
-	// Template scaffolded by `wp add` when no --template is given.
+	// Template scaffolded by `wp repo add` when no --template is given.
 	// Empty means an empty repository.
 	Template string `yaml:"template,omitempty"`
 	// Remote overrides Config.Remote for this kind.
@@ -59,7 +59,7 @@ func Find(dir string) (string, error) {
 			return d, nil
 		}
 		if filepath.Dir(d) == d {
-			return "", fmt.Errorf("no %s found in %s or its parents (run `wp init`)", ManifestName, abs)
+			return "", fmt.Errorf("no %s found in %s or its parents (run `wp project new`)", ManifestName, abs)
 		}
 	}
 }
@@ -142,7 +142,7 @@ func (w *Workspace) LayoutHint(rel string) string {
 	rel = filepath.ToSlash(rel)
 	for _, name := range w.KindNames() {
 		if w.Config.Kinds[name].Path == rel {
-			return fmt.Sprintf("%s is the directory of the %s kind, its repositories go inside: wp mv %s %s/<name>", rel, name, rel, name)
+			return fmt.Sprintf("%s is the directory of the %s kind, its repositories go inside: wp repo mv %s %s/<name>", rel, name, rel, name)
 		}
 	}
 	parent := path.Dir(rel)
@@ -153,9 +153,9 @@ func (w *Workspace) LayoutHint(rel string) string {
 		}
 	}
 	if best != "" {
-		return fmt.Sprintf("move it: wp mv %s %s (-> %s/%s)", rel, best, w.Config.Kinds[best].Path, path.Base(rel))
+		return fmt.Sprintf("move it: wp repo mv %s %s (-> %s/%s)", rel, best, w.Config.Kinds[best].Path, path.Base(rel))
 	}
-	return fmt.Sprintf("add a kind with path %q (wp config edit, or kinds: in %s), or wp mv %s <kind>", parent, ManifestName, rel)
+	return fmt.Sprintf("add a kind with path %q (wp config edit, or kinds: in %s), or wp repo mv %s <kind>", parent, ManifestName, rel)
 }
 
 // distance is the Levenshtein distance between a and b.

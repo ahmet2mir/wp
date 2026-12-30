@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ahmet2mir/wp/internal/scaffold"
+	"github.com/ahmet2mir/wp/internal/ui"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
@@ -70,9 +71,9 @@ func newForeachCmd() *cobra.Command {
 		Long: `Run a command in every checked-out submodule (and the workspace with
 --workspace). WP_PATH, WP_KIND, WP_NAME and WP_WORKSPACE are exported.
 
-  wp foreach -- git log -1 --oneline
-  wp foreach -k chart -- helm lint .
-  wp foreach -- sh -c 'git branch --show-current'`,
+  wp repo exec -- git log -1 --oneline
+  wp repo exec -k chart -- helm lint .
+  wp repo exec -- sh -c 'git branch --show-current'`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ws, err := loadWorkspace()
@@ -139,14 +140,8 @@ func remoteTemplates(ws *workspace.Workspace) [][2]string {
 	return out
 }
 
-func newTemplatesCmd() *cobra.Command {
-	var update bool
-	cmd := &cobra.Command{
-		Use:     "templates [name]",
-		Aliases: []string{"tpl"},
-		Short:   "List templates, or show the questions of one",
-		Long: `Templates are searched, first match wins, in:
-  1. template_dirs of .wp.yaml
+const templatesHelp = `Templates are searched, first match wins, in:
+  1. template_dirs (of .wp.yaml, then of the user config)
   2. <workspace>/.wp/templates/<name>/
   3. ~/.config/wp/templates/<name>/  ($WP_TEMPLATES)
 
@@ -159,67 +154,35 @@ A template can also be a remote source, fetched with HashiCorp go-getter
 
 "//dir" picks a sub-directory, "?ref=" a tag, branch or commit. Use it as
 the template of a kind, as init.template or with -t. Downloads are cached
-and only refreshed by "wp templates --update". Local directories are
-written ./dir, ../dir, /dir or ~/dir.
+and only refreshed by "wp template update". Local directories are written
+./dir, ../dir, /dir or ~/dir.
 
 wp ships no template (see examples/templates in its repository). A template
 is a directory with an optional template.yaml (description, delims,
 questions, repeat) and files; only *.tmpl files are rendered
-(text/template), paths are always rendered.`,
-		Args: cobra.MaximumNArgs(1),
+(text/template), paths are always rendered.`
+
+func newTemplateCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "template",
+		Aliases: []string{"t"},
+		Short:   "List, show and update templates",
+		Long:    templatesHelp,
+	}
+	cmd.AddCommand(newTemplateListCmd(), newTemplateShowCmd(), newTemplateUpdateCmd())
+	return cmd
+}
+
+func newTemplateListCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List the templates and the remote ones of the configuration",
+		Long:    templatesHelp,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ws, _ := loadWorkspace() // templates work outside a workspace too
 			reg := registry(ws)
-			reg.Update = update
-			if update && len(args) == 0 {
-				remotes := remoteTemplates(ws)
-				if len(remotes) == 0 {
-					fmt.Println("no remote template in the configuration")
-					return nil
-				}
-				failed := 0
-				for _, r := range remotes {
-					if _, err := reg.Find(r[1]); err != nil {
-						fmt.Printf("  %s %s: %v\n", red("error"), r[0], err)
-						failed++
-						continue
-					}
-					fmt.Printf("  %s %s %s\n", green("updated"), r[0], dim(r[1]))
-				}
-				if failed > 0 {
-					return &exitError{code: 1, msg: fmt.Sprintf("%d template(s) not updated", failed)}
-				}
-				return nil
-			}
-			if len(args) == 1 {
-				tpl, err := reg.Find(args[0])
-				if err != nil {
-					return err
-				}
-				fmt.Printf("%s  %s\n%s\n", bold(tpl.Name), dim(tpl.Origin), tpl.Manifest.Description)
-				if d := tpl.Manifest.Delims; len(d) == 2 {
-					fmt.Printf("delimiters: %s %s\n", d[0], d[1])
-				}
-				if len(tpl.Manifest.Questions) == 0 {
-					return nil
-				}
-				fmt.Println()
-				t := &table{}
-				t.add(dim("QUESTION"), dim("TYPE"), dim("DEFAULT"), dim("PROMPT"))
-				for _, q := range tpl.Manifest.Questions {
-					typ := q.Type
-					if typ == "" {
-						typ = "string"
-					}
-					if typ == "choice" {
-						typ += "(" + strings.Join(q.Choices, "|") + ")"
-					}
-					t.add(q.Name, typ, q.Default, q.Prompt)
-				}
-				t.print()
-				fmt.Printf("\n%s\n", dim("answer without prompt: --set name=value; always available: .Name .Project .Kind .Path .Remote .Branch"))
-				return nil
-			}
 			entries, err := reg.List()
 			if err != nil {
 				return err
@@ -229,24 +192,21 @@ questions, repeat) and files; only *.tmpl files are rendered
 				fmt.Println("no template: add template_dirs to ~/.config/wp/config.yaml or templates to " + scaffold.UserDir())
 				return nil
 			}
-			t := &table{}
-			t.add(dim("TEMPLATE"), dim("ORIGIN"), dim("DESCRIPTION"))
-			for _, e := range entries {
-				origin := e.Origin
-				if len(e.Shadows) > 0 {
-					origin += dim(" (overrides " + strings.Join(e.Shadows, ", ") + ")")
-				}
-				t.add(bold(e.Name), origin, e.Description)
-			}
 			if len(entries) > 0 {
+				t := &table{}
+				t.add("TEMPLATE", "ORIGIN", "DESCRIPTION")
+				for _, e := range entries {
+					origin := e.Origin
+					if len(e.Shadows) > 0 {
+						origin += dim(" (overrides " + strings.Join(e.Shadows, ", ") + ")")
+					}
+					t.add(bold(e.Name), origin, e.Description)
+				}
 				t.print()
 			}
 			if len(remotes) > 0 {
-				if len(entries) > 0 {
-					fmt.Println()
-				}
 				rt := &table{}
-				rt.add(dim("USED BY"), dim("REMOTE TEMPLATE"), dim("CACHE"))
+				rt.add("USED BY", "REMOTE TEMPLATE", "CACHE")
 				for _, r := range remotes {
 					state := yellow("not fetched")
 					if (scaffold.RemoteSpec{Src: r[1]}).Cached() {
@@ -259,8 +219,80 @@ questions, repeat) and files; only *.tmpl files are rendered
 			return nil
 		},
 	}
-	cmd.Flags().BoolVarP(&update, "update", "u", false, "download the remote templates again (all those of the configuration, or the one given)")
-	return cmd
+}
+
+func newTemplateShowCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "show <name|source>",
+		Short: "Show the description and the questions of a template",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ws, _ := loadWorkspace()
+			tpl, err := registry(ws).Find(args[0])
+			if err != nil {
+				return err
+			}
+			fmt.Printf("%s  %s\n%s\n", bold(tpl.Name), dim(tpl.Origin), tpl.Manifest.Description)
+			if d := tpl.Manifest.Delims; len(d) == 2 {
+				fmt.Printf("delimiters: %s %s\n", d[0], d[1])
+			}
+			if len(tpl.Manifest.Questions) == 0 {
+				return nil
+			}
+			t := &table{}
+			t.add("QUESTION", "TYPE", "DEFAULT", "PROMPT")
+			for _, q := range tpl.Manifest.Questions {
+				typ := q.Type
+				if typ == "" {
+					typ = "string"
+				}
+				if typ == "choice" {
+					typ += "(" + strings.Join(q.Choices, "|") + ")"
+				}
+				t.add(q.Name, typ, q.Default, q.Prompt)
+			}
+			t.print()
+			fmt.Printf("%s\n", dim("answer without prompt: --set name=value; always available: .Name .Project .Kind .Path .Remote .Branch"))
+			return nil
+		},
+	}
+}
+
+func newTemplateUpdateCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "update [source]",
+		Short: "Download the remote templates again (all of the configuration, or one)",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ws, _ := loadWorkspace()
+			reg := registry(ws)
+			reg.Update = true
+			remotes := remoteTemplates(ws)
+			if len(args) == 1 {
+				remotes = [][2]string{{"argument", args[0]}}
+			}
+			if len(remotes) == 0 {
+				fmt.Println("no remote template in the configuration")
+				return nil
+			}
+			failed := 0
+			for _, r := range remotes {
+				if err := ui.Spin("downloading "+r[1], func() error {
+					_, err := reg.Find(r[1])
+					return err
+				}); err != nil {
+					fmt.Printf("  %s %s: %v\n", badge("error"), r[0], err)
+					failed++
+					continue
+				}
+				fmt.Printf("  %s %s %s\n", badge("updated"), r[0], dim(r[1]))
+			}
+			if failed > 0 {
+				return &exitError{code: 1, msg: fmt.Sprintf("%d template(s) not updated", failed)}
+			}
+			return nil
+		},
+	}
 }
 
 func newAgentCmd() *cobra.Command {
@@ -268,7 +300,7 @@ func newAgentCmd() *cobra.Command {
 		Use:   "agent",
 		Short: "Refresh the generated repository table of the agent file",
 		Long: `Rewrite the block between the wp:repos markers of the agent_file of the
-configuration (e.g. AGENT.md) with the current submodules. wp add, adopt,
+configuration (e.g. AGENT.md) with the current submodules. wp repo add, adopt,
 mv and sync do it automatically when agent_file is set.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ws, err := loadWorkspace()
@@ -283,7 +315,7 @@ mv and sync do it automatically when agent_file is set.`,
 				return err
 			}
 			if !ok {
-				return fmt.Errorf("%s is missing or has no wp:repos block; add these lines where the table should go:\n<!-- wp:repos:begin (generated by `wp agent`, do not edit) -->\n<!-- wp:repos:end -->", ws.Config.AgentFile)
+				return fmt.Errorf("%s is missing or has no wp:repos block; add these lines where the table should go:\n<!-- wp:repos:begin (generated by `wp project refresh`, do not edit) -->\n<!-- wp:repos:end -->", ws.Config.AgentFile)
 			}
 			fmt.Printf("%s updated\n", ws.Config.AgentFile)
 			return nil
@@ -297,7 +329,7 @@ func newPathCmd() *cobra.Command {
 		Short: "Print the absolute path of the workspace or of a repository",
 		Long: `Print a path, handy in shell functions:
 
-  :w() { cd "$(wp path "$@")"; }    # :w   -> workspace, :w gateway -> its repo`,
+  :w() { cd "$(wp repo path "$@")"; }    # :w   -> workspace, :w gateway -> its repo`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ws, err := loadWorkspace()

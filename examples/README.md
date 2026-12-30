@@ -8,7 +8,7 @@ and renders all of it (`internal/cli/examples_test.go`), so it stays valid.
 |---|---|---|
 | [`config.yaml`](config.yaml) | `~/.config/wp/config.yaml` | every user setting: root, `init` (dirs and workspace template), agents, remote patterns (global and per kind), branch, template dirs, `agent_file`, `commits_dir`, ignores, kinds |
 | [`workspace/.wp.yaml`](workspace/.wp.yaml) | `<project>/workspace/.wp.yaml` | a workspace overriding the user config: scalars, merged kinds, extra template dirs and ignores |
-| [`templates/`](templates) | `~/.config/wp/templates/` | one template per kind of `config.yaml`, and `workspace`, the skeleton `wp init` renders (AGENT.md, CLAUDE.md, `.claude/settings.json`, `.gitignore`, README) |
+| [`templates/`](templates) | `~/.config/wp/templates/` | one template per kind of `config.yaml`, and `workspace`, the skeleton `wp project new` renders (AGENT.md, CLAUDE.md, `.claude/settings.json`, `.gitignore`, README) |
 
 [`templates/terraform`](templates/terraform) uses every template feature:
 all question types, `help`, `required`, `when`, computed defaults, `repeat`
@@ -26,7 +26,7 @@ Or try it without touching your setup:
 ```sh
 export WP_CONFIG=$PWD/examples/config.yaml WP_TEMPLATES=$PWD/examples/templates
 wp config
-wp templates
-wp init demo && cd ~/workspaces/projects/demo/workspace
-wp add terraform network --set environments=dev,prod
+wp template list
+wp project new demo && cd ~/workspaces/projects/demo/workspace
+wp repo add terraform network --set environments=dev,prod
 ```

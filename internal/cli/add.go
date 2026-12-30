@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ahmet2mir/wp/internal/git"
+	"github.com/ahmet2mir/wp/internal/ui"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
@@ -30,16 +31,16 @@ func newAddCmd() *cobra.Command {
 		Long: `Add a repository as a submodule in the directory of its kind.
 
 Existing repository (cloned with git submodule add):
-  wp add code infrapi-gateway --url git@gitlab:infrapi/gateway.git
+  wp repo add code infrapi-gateway --url git@gitlab:infrapi/gateway.git
 
 New repository (scaffolded, git init, initial commit, registered):
-  wp add chart gateway                    # kind template (.wp.yaml), questions asked
-  wp add code gateway -t go --set module=gitlab.example.com/infrapi/gateway
-  wp add package gateway --empty          # empty repository
+  wp repo add chart gateway                    # kind template (.wp.yaml), questions asked
+  wp repo add code gateway -t go --set module=gitlab.example.com/infrapi/gateway
+  wp repo add package gateway --empty          # empty repository
 
 The origin of a new repository is --remote, or the remote pattern of
 .wp.yaml ({project}, {kind}, {name}). Without a remote the repository is
-created but cannot be registered yet: set origin, then run wp adopt.
+created but cannot be registered yet: set origin, then run wp repo adopt.
 
 Nothing is committed in the workspace: .gitmodules and the gitlink are staged.`,
 		Args: cobra.ExactArgs(2),
@@ -73,7 +74,7 @@ Nothing is committed in the workspace: .gitmodules and the gitlink are staged.`,
 			abs := filepath.Join(ws.Root, filepath.FromSlash(rel))
 			if entries, err := os.ReadDir(abs); err == nil && len(entries) > 0 {
 				if git.IsRepo(abs) {
-					return fmt.Errorf("%s already exists and is a git repository (register it with: wp adopt %s)", rel, rel)
+					return fmt.Errorf("%s already exists and is a git repository (register it with: wp repo adopt %s)", rel, rel)
 				}
 				return fmt.Errorf("%s already exists and is not empty", rel)
 			}
@@ -86,10 +87,13 @@ Nothing is committed in the workspace: .gitmodules and the gitlink are staged.`,
 				if cmd.Flags().Changed("template") || empty {
 					return fmt.Errorf("--url clones an existing repository; use --remote to scaffold a new one")
 				}
-				fmt.Fprintf(os.Stderr, "%s %s from %s\n", bold("clone"), rel, url)
-				if err := git.RunStream(ws.Root, "submodule", "add", "--", url, rel); err != nil {
-					return fmt.Errorf("git submodule add failed (an empty remote must be scaffolded: wp add %s %s --remote %s)", kindName, name, url)
+				if err := ui.Spin("cloning "+url, func() error {
+					_, err := git.Run(ws.Root, "submodule", "add", "--", url, rel)
+					return err
+				}); err != nil {
+					return fmt.Errorf("%s\n(an empty remote must be scaffolded instead: wp repo add %s %s --remote %s)", firstLine(err), kindName, name, url)
 				}
+				fmt.Printf("  %s %s %s\n", badge("clone"), rel, dim(url))
 				return finishAdd(ws, rel, false)
 			}
 
@@ -133,7 +137,7 @@ Nothing is committed in the workspace: .gitmodules and the gitlink are staged.`,
 					return cleanup(abs, err)
 				}
 				for _, f := range res.Created {
-					fmt.Printf("  %s %s\n", green("create"), path.Join(rel, f))
+					fmt.Printf("  %s %s\n", badge("create"), path.Join(rel, f))
 				}
 			}
 
@@ -150,14 +154,14 @@ Nothing is committed in the workspace: .gitmodules and the gitlink are staged.`,
 					return err
 				}
 			}
-			fmt.Printf("  %s git repository (branch %s)\n", green("init"), branch)
+			fmt.Printf("  %s git repository (branch %s)\n", badge("init"), branch)
 
 			registered := false
 			switch {
 			case remote == "":
-				fmt.Printf("  %s no remote: set one then register it:\n      git -C %s remote add origin <url> && wp adopt %s\n", yellow("todo"), rel, rel)
+				fmt.Printf("  %s no remote: set one then register it:\n          git -C %s remote add origin <url> && wp repo adopt %s\n", badge("todo"), rel, rel)
 			case noCommit:
-				fmt.Printf("  %s not registered (no commit): commit, then: wp adopt %s\n", yellow("todo"), rel)
+				fmt.Printf("  %s not registered (no commit): commit, then: wp repo adopt %s\n", badge("todo"), rel)
 			default:
 				if _, err := git.Run(ws.Root, "submodule", "add", "-b", branch, "--", remote, rel); err != nil {
 					return err
@@ -168,7 +172,7 @@ Nothing is committed in the workspace: .gitmodules and the gitlink are staged.`,
 				return err
 			}
 			if remote != "" {
-				fmt.Printf("  %s publish it: git -C %s push -u origin %s\n", dim("next"), rel, branch)
+				fmt.Printf("  %s publish it: git -C %s push -u origin %s\n", badge("next"), rel, branch)
 			}
 			return nil
 		},
@@ -189,12 +193,12 @@ func finishAdd(ws *workspace.Workspace, rel string, registered bool) error {
 	// The kind directory is no longer empty: its placeholder can go.
 	dropGitkeep(ws, path.Dir(rel))
 	if registered {
-		fmt.Printf("  %s submodule %s (staged in the workspace)\n", green("add"), rel)
+		fmt.Printf("  %s submodule %s (staged in the workspace)\n", badge("add"), rel)
 	}
 	if ok, err := ws.UpdateAgent(); err != nil {
 		return err
 	} else if ok {
-		fmt.Printf("  %s %s repository table\n", green("update"), ws.Config.AgentFile)
+		fmt.Printf("  %s %s repository table\n", badge("update"), ws.Config.AgentFile)
 	}
 	return nil
 }

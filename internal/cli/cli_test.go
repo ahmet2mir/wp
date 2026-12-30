@@ -174,7 +174,7 @@ func TestWorkflow(t *testing.T) {
 
 	userConfig(t, "remote: "+yamlQuote(filepath.ToSlash(remotes)+"/{name}.git")+"\n")
 	project := filepath.Join(tmp, "demo")
-	if err := run(t, tmp, "init", project, "-y"); err != nil {
+	if err := run(t, tmp, "project", "new", project, "-y"); err != nil {
 		t.Fatal(err)
 	}
 	ws := filepath.Join(project, "workspace")
@@ -184,10 +184,10 @@ func TestWorkflow(t *testing.T) {
 		}
 	}
 
-	if err := run(t, ws, "add", "code", "lib", "--url", filepath.ToSlash(filepath.Join(remotes, "lib.git"))); err != nil {
+	if err := run(t, ws, "repo", "add", "code", "lib", "--url", filepath.ToSlash(filepath.Join(remotes, "lib.git"))); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(t, ws, "add", "chart", "gw", "-y"); err != nil {
+	if err := run(t, ws, "repo", "add", "chart", "gw", "-y"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(ws, "deploy/charts/gw/Chart.yaml")); err != nil {
@@ -219,7 +219,7 @@ func TestWorkflow(t *testing.T) {
 	if _, bad := codes["code/lib:missing"]; bad {
 		t.Errorf("cloned submodule reported missing")
 	}
-	if err := run(t, ws, "adopt"); err != nil {
+	if err := run(t, ws, "repo", "adopt"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -304,10 +304,10 @@ func TestInitRefusesRoot(t *testing.T) {
 	isolateGit(t)
 	root := t.TempDir()
 	t.Setenv("WP_ROOT", root)
-	if err := run(t, root, "init"); err == nil {
+	if err := run(t, root, "project", "new"); err == nil {
 		t.Error("wp init without name in the projects root must fail")
 	}
-	if err := run(t, root, "init", root); err == nil {
+	if err := run(t, root, "project", "new", root); err == nil {
 		t.Error("wp init <root> must fail")
 	}
 	if _, err := os.Stat(filepath.Join(root, "workspace")); err == nil {
@@ -319,11 +319,11 @@ func TestCommit(t *testing.T) {
 	isolateGit(t)
 	tmp := t.TempDir()
 	project := filepath.Join(tmp, "demo")
-	if err := run(t, tmp, "init", project, "-y"); err != nil {
+	if err := run(t, tmp, "project", "new", project, "-y"); err != nil {
 		t.Fatal(err)
 	}
 	ws := filepath.Join(project, "workspace")
-	if err := run(t, ws, "add", "chart", "gw", "-y", "--remote", filepath.ToSlash(filepath.Join(tmp, "gw.git"))); err != nil {
+	if err := run(t, ws, "repo", "add", "chart", "gw", "-y", "--remote", filepath.ToSlash(filepath.Join(tmp, "gw.git"))); err != nil {
 		t.Fatal(err)
 	}
 	gw := filepath.Join(ws, "deploy/charts/gw")
@@ -357,7 +357,7 @@ func TestCommit(t *testing.T) {
 	}
 
 	// From the root, the rest: the workspace, with .commits/ ignored.
-	if err := run(t, ws, "commit"); err != nil {
+	if err := run(t, ws, "project", "commit"); err != nil {
 		t.Fatal(err)
 	}
 	out, _ := exec.Command("git", "-C", ws, "show", "--stat", "--format=%s", "HEAD").Output()
@@ -370,7 +370,7 @@ func TestOpenPathAndShellFunction(t *testing.T) {
 	isolateGit(t)
 	root := t.TempDir()
 	t.Setenv("WP_ROOT", root)
-	if err := run(t, root, "init", "demo", "-y"); err != nil {
+	if err := run(t, root, "project", "new", "demo", "-y"); err != nil {
 		t.Fatal(err)
 	}
 	dir, ws, err := resolveProject("demo")
@@ -396,7 +396,7 @@ func TestOpenPathAndShellFunction(t *testing.T) {
 	if out, err := exec.Command("go", "build", "-o", bin, "../..").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	script := `eval "$(wp shell)"; wp o demo --no-check && pwd; wp o missing 2>/dev/null || echo failed; pwd; wp path`
+	script := `eval "$(wp shell)"; wp o demo --no-check && pwd; wp o missing 2>/dev/null || echo failed; pwd; cd /; wp p open demo --no-check && wp repo path`
 	c := exec.Command(bash, "-c", script)
 	c.Dir = root
 	c.Env = append(os.Environ(), "PATH="+filepath.Dir(bin)+":"+os.Getenv("PATH"))
@@ -425,7 +425,7 @@ func TestMv(t *testing.T) {
 	sh(t, seed, "git", "commit", "-qm", "init")
 	sh(t, seed, "git", "push", "-q", "origin", "main")
 
-	if err := run(t, tmp, "init", filepath.Join(tmp, "demo"), "-y"); err != nil {
+	if err := run(t, tmp, "project", "new", filepath.Join(tmp, "demo"), "-y"); err != nil {
 		t.Fatal(err)
 	}
 	ws := filepath.Join(tmp, "demo", "workspace")
@@ -437,13 +437,13 @@ func TestMv(t *testing.T) {
 	sh(t, ws, "git", "add", "-A")
 	sh(t, ws, "git", "commit", "-qm", "init")
 
-	if err := run(t, ws, "mv", "ci", "ci/pipelines"); err != nil {
+	if err := run(t, ws, "repo", "mv", "ci", "ci/pipelines"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(ws, "ci/pipelines/README")); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(t, ws, "mv", "pipelines", "code/tools"); err != nil {
+	if err := run(t, ws, "repo", "mv", "pipelines", "code/tools"); err != nil {
 		t.Fatal(err)
 	}
 	w, err := workspace.LoadAt(ws)
@@ -460,10 +460,10 @@ func TestMv(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(ws, "ci/.gitkeep")); err != nil {
 		t.Error("emptied kind directory not kept")
 	}
-	if err := run(t, ws, "mv", "tools", "nope"); err == nil {
+	if err := run(t, ws, "repo", "mv", "tools", "nope"); err == nil {
 		t.Error("unknown kind accepted")
 	}
-	if err := run(t, ws, "mv", "missing", "code"); err == nil {
+	if err := run(t, ws, "repo", "mv", "missing", "code"); err == nil {
 		t.Error("unknown repository accepted")
 	}
 }
@@ -472,18 +472,18 @@ func TestAddRefusesRemoteWithoutName(t *testing.T) {
 	isolateGit(t)
 	userConfig(t, "remote: git@github.com:infrapi/workspace.git\n")
 	tmp := t.TempDir()
-	if err := run(t, tmp, "init", filepath.Join(tmp, "demo"), "-y"); err != nil {
+	if err := run(t, tmp, "project", "new", filepath.Join(tmp, "demo"), "-y"); err != nil {
 		t.Fatal(err)
 	}
 	ws := filepath.Join(tmp, "demo", "workspace")
-	err := run(t, ws, "add", "code", "x", "--empty")
+	err := run(t, ws, "repo", "add", "code", "x", "--empty")
 	if err == nil || !strings.Contains(err.Error(), "{name}") {
 		t.Fatalf("expected a {name} error, got %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(ws, "code/x")); err == nil {
 		t.Error("repository created despite the error")
 	}
-	if err := run(t, ws, "add", "code", "x", "--empty", "--no-remote"); err != nil {
+	if err := run(t, ws, "repo", "add", "code", "x", "--empty", "--no-remote"); err != nil {
 		t.Errorf("--no-remote must bypass the pattern: %v", err)
 	}
 }
@@ -492,7 +492,7 @@ func TestNoStructureWithoutConfig(t *testing.T) {
 	isolateGit(t)
 	t.Setenv("WP_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
 	tmp := t.TempDir()
-	if err := run(t, tmp, "init", filepath.Join(tmp, "bare"), "-y"); err != nil {
+	if err := run(t, tmp, "project", "new", filepath.Join(tmp, "bare"), "-y"); err != nil {
 		t.Fatal(err)
 	}
 	entries, _ := os.ReadDir(filepath.Join(tmp, "bare"))
@@ -508,10 +508,10 @@ func TestNoStructureWithoutConfig(t *testing.T) {
 	if strings.Join(names, " ") != ".git .wp.yaml" {
 		t.Errorf("workspace holds %v, want only .git and .wp.yaml", names)
 	}
-	if err := run(t, ws, "add", "code", "x"); err == nil || !strings.Contains(err.Error(), "no kind defined") {
+	if err := run(t, ws, "repo", "add", "code", "x"); err == nil || !strings.Contains(err.Error(), "no kind defined") {
 		t.Errorf("wp add without kinds: %v", err)
 	}
-	if err := run(t, ws, "check"); err != nil {
+	if err := run(t, ws, "project", "check"); err != nil {
 		t.Errorf("wp check of an empty workspace: %v", err)
 	}
 }
@@ -544,11 +544,11 @@ func TestRemoteTemplate(t *testing.T) {
 	src := "git::" + fileURL(repo) + "//svc?ref=v1"
 	main := "git::" + fileURL(repo) + "//svc"
 	userConfig(t, "  svc: {path: services, template: \""+src+"\"}\n  latest: {path: latest, template: \""+main+"\"}\n")
-	if err := run(t, tmp, "init", filepath.Join(tmp, "demo"), "-y"); err != nil {
+	if err := run(t, tmp, "project", "new", filepath.Join(tmp, "demo"), "-y"); err != nil {
 		t.Fatal(err)
 	}
 	ws := filepath.Join(tmp, "demo", "workspace")
-	if err := run(t, ws, "add", "svc", "api", "-y", "--set", "port=8080", "--no-remote"); err != nil {
+	if err := run(t, ws, "repo", "add", "svc", "api", "-y", "--set", "port=8080", "--no-remote"); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(ws, "services/api/README.md"))
@@ -562,16 +562,16 @@ func TestRemoteTemplate(t *testing.T) {
 	// A new commit on main: the cache is kept until --update.
 	write("svc/README.md.tmpl", "# {{ .Name }} v2\n")
 	sh(t, repo, "git", "commit", "-qam", "v2")
-	if err := run(t, ws, "add", "latest", "a", "-y", "--no-remote"); err != nil {
+	if err := run(t, ws, "repo", "add", "latest", "a", "-y", "--no-remote"); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(t, ws, "add", "latest", "b", "-y", "--no-remote"); err != nil {
+	if err := run(t, ws, "repo", "add", "latest", "b", "-y", "--no-remote"); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(t, ws, "templates", "--update"); err != nil {
+	if err := run(t, ws, "template", "update"); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(t, ws, "add", "latest", "c", "-y", "--no-remote"); err != nil {
+	if err := run(t, ws, "repo", "add", "latest", "c", "-y", "--no-remote"); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"a": "# a v2\n", "c": "# c v2\n"} {
@@ -580,7 +580,7 @@ func TestRemoteTemplate(t *testing.T) {
 		}
 	}
 	// The v1 tag stays v1 after the update.
-	if err := run(t, ws, "add", "svc", "web", "-y", "--no-remote"); err != nil {
+	if err := run(t, ws, "repo", "add", "svc", "web", "-y", "--no-remote"); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(ws, "services/web/README.md")); string(data) != "# web on 80 v1\n" {
@@ -589,7 +589,7 @@ func TestRemoteTemplate(t *testing.T) {
 
 	// The whole repository as a template: its .git is never copied.
 	whole := "git::" + fileURL(repo)
-	if err := run(t, ws, "add", "svc", "full", "-t", whole, "--no-remote"); err != nil {
+	if err := run(t, ws, "repo", "add", "svc", "full", "-t", whole, "--no-remote"); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []string{"README.md", "svc/README.md", "svc/template.yaml"} {
@@ -617,13 +617,13 @@ func TestDel(t *testing.T) {
 	sh(t, seed, "git", "commit", "-qm", "init")
 	sh(t, seed, "git", "push", "-q", "origin", "main")
 
-	if err := run(t, tmp, "init", filepath.Join(tmp, "demo"), "-y"); err != nil {
+	if err := run(t, tmp, "project", "new", filepath.Join(tmp, "demo"), "-y"); err != nil {
 		t.Fatal(err)
 	}
 	ws := filepath.Join(tmp, "demo", "workspace")
 	add := func() {
 		t.Helper()
-		if err := run(t, ws, "add", "chart", "old", "--url", remote); err != nil {
+		if err := run(t, ws, "repo", "add", "chart", "old", "--url", remote); err != nil {
 			t.Fatal(err)
 		}
 		sh(t, ws, "git", "add", "-A")
@@ -636,16 +636,16 @@ func TestDel(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "NEW"), []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(t, ws, "del", "old", "-y"); err == nil || !strings.Contains(err.Error(), "untracked") {
+	if err := run(t, ws, "repo", "del", "old", "-y"); err == nil || !strings.Contains(err.Error(), "untracked") {
 		t.Fatalf("untracked work: %v", err)
 	}
 	sh(t, repo, "git", "add", ".")
 	sh(t, repo, "git", "commit", "-qm", "local")
-	if err := run(t, ws, "del", "old", "-y"); err == nil || !strings.Contains(err.Error(), "on no remote") {
+	if err := run(t, ws, "repo", "del", "old", "-y"); err == nil || !strings.Contains(err.Error(), "on no remote") {
 		t.Fatalf("unpushed commit: %v", err)
 	}
 	// -n changes nothing.
-	if err := run(t, ws, "del", "old", "-n", "--force"); err != nil {
+	if err := run(t, ws, "repo", "del", "old", "-n", "--force"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(repo); err != nil {
@@ -660,7 +660,7 @@ func TestDel(t *testing.T) {
 	if err := os.WriteFile(msg, []byte("feat: x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(t, ws, "del", "deploy/charts/old", "-y", "--force"); err != nil {
+	if err := run(t, ws, "repo", "del", "deploy/charts/old", "-y", "--force"); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{repo, msg, filepath.Join(ws, ".git/modules/deploy/charts/old")} {
@@ -681,7 +681,7 @@ func TestDel(t *testing.T) {
 	add()
 
 	// --keep: unregistered, files kept, reported as an orphan.
-	if err := run(t, ws, "del", "old", "--keep", "-y"); err != nil {
+	if err := run(t, ws, "repo", "del", "old", "--keep", "-y"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(repo, "README")); err != nil {
@@ -703,7 +703,7 @@ func TestDel(t *testing.T) {
 	}
 
 	// Without a terminal, -y is required.
-	if err := run(t, ws, "del", "nope"); err == nil {
+	if err := run(t, ws, "repo", "del", "nope"); err == nil {
 		t.Error("unknown repository accepted")
 	}
 }
@@ -737,11 +737,11 @@ func TestRename(t *testing.T) {
 	isolateGit(t)
 	tmp := t.TempDir()
 	remote := seedRemote(t, tmp, "old")
-	if err := run(t, tmp, "init", filepath.Join(tmp, "demo"), "-y"); err != nil {
+	if err := run(t, tmp, "project", "new", filepath.Join(tmp, "demo"), "-y"); err != nil {
 		t.Fatal(err)
 	}
 	ws := filepath.Join(tmp, "demo", "workspace")
-	if err := run(t, ws, "add", "code", "old", "--url", remote); err != nil {
+	if err := run(t, ws, "repo", "add", "code", "old", "--url", remote); err != nil {
 		t.Fatal(err)
 	}
 	sh(t, ws, "git", "add", "-A")
@@ -754,7 +754,7 @@ func TestRename(t *testing.T) {
 	}
 
 	newURL := filepath.ToSlash(filepath.Join(tmp, "new.git"))
-	if err := run(t, ws, "rename", "old", "new", "--url", newURL); err != nil {
+	if err := run(t, ws, "repo", "rename", "old", "new", "--url", newURL); err != nil {
 		t.Fatal(err)
 	}
 	repo := filepath.Join(ws, "code/new")
@@ -783,7 +783,7 @@ func TestRename(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(ws, ".commits", "code-new.txt")); err != nil {
 		t.Error("pending message not renamed")
 	}
-	if err := run(t, ws, "rename", "new", "a/b"); err == nil {
+	if err := run(t, ws, "repo", "rename", "new", "a/b"); err == nil {
 		t.Error("a path accepted as a name")
 	}
 }
@@ -799,11 +799,11 @@ func TestGet(t *testing.T) {
 	}
 	wsRemote := filepath.ToSlash(filepath.Join(tmp, "infrapi", "workspace.git"))
 	sh(t, tmp, "git", "init", "-q", "--bare", "-b", "main", wsRemote)
-	if err := run(t, tmp, "init", filepath.Join(tmp, "src"), "-y", "--origin", wsRemote); err != nil {
+	if err := run(t, tmp, "project", "new", filepath.Join(tmp, "src"), "-y", "--origin", wsRemote); err != nil {
 		t.Fatal(err)
 	}
 	src := filepath.Join(tmp, "src", "workspace")
-	if err := run(t, src, "add", "code", "lib", "--url", lib); err != nil {
+	if err := run(t, src, "repo", "add", "code", "lib", "--url", lib); err != nil {
 		t.Fatal(err)
 	}
 	sh(t, src, "git", "config", "--file", ".gitmodules", "submodule.code/lib.branch", "main")
@@ -817,7 +817,7 @@ func TestGet(t *testing.T) {
 		t.Fatal(err)
 	}
 	// .wp.yaml says "src": it wins over the name guessed from the URL.
-	if err := run(t, tmp, "get", wsRemote, "--root", root); err != nil {
+	if err := run(t, tmp, "project", "get", wsRemote); err != nil {
 		t.Fatal(err)
 	}
 	got := filepath.Join(root, "src", "workspace")
@@ -833,13 +833,13 @@ func TestGet(t *testing.T) {
 		t.Error("guessed project directory left behind")
 	}
 	// An explicit name wins; an existing project is refused.
-	if err := run(t, tmp, "get", wsRemote, "mine", "--root", root, "--no-submodules"); err != nil {
+	if err := run(t, tmp, "project", "get", wsRemote, "mine", "--no-submodules"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "mine", "workspace", ".wp.yaml")); err != nil {
 		t.Error(err)
 	}
-	if err := run(t, tmp, "get", wsRemote, "mine", "--root", root); err == nil {
+	if err := run(t, tmp, "project", "get", wsRemote, "mine"); err == nil {
 		t.Error("existing project overwritten")
 	}
 }
@@ -868,7 +868,7 @@ func TestGetWritesManifest(t *testing.T) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(t, tmp, "get", remote, "--root", root); err != nil {
+	if err := run(t, tmp, "--root", root, "project", "get", remote); err != nil {
 		t.Fatal(err)
 	}
 	ws := filepath.Join(root, "legacy", "workspace")
@@ -878,5 +878,151 @@ func TestGetWritesManifest(t *testing.T) {
 	}
 	if _, err := workspace.Load(filepath.Join(ws, "README")); err != nil {
 		t.Errorf("not recognised as a wp workspace: %v", err)
+	}
+}
+
+func TestProjectFlagStatusCheckAndDel(t *testing.T) {
+	isolateGit(t)
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "projects")
+	t.Setenv("WP_ROOT", root)
+	lib := seedRemote(t, tmp, "lib")
+	if err := run(t, tmp, "project", "new", "demo", "-y"); err != nil {
+		t.Fatal(err)
+	}
+	ws := filepath.Join(root, "demo", "workspace")
+
+	// -p acts on a project from anywhere.
+	if err := run(t, tmp, "-p", "demo", "repo", "add", "code", "lib", "--url", lib); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "code/lib/README")); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t, tmp, "-p", "nope", "st"); err == nil {
+		t.Error("unknown project accepted")
+	}
+
+	// A missing submodule: status reports and exits 0, check fails.
+	sh(t, ws, "git", "add", "-A")
+	sh(t, ws, "git", "commit", "-qm", "lib")
+	if err := os.RemoveAll(filepath.Join(ws, "code/lib")); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t, tmp, "-p", "demo", "st"); err != nil {
+		t.Errorf("status must exit 0: %v", err)
+	}
+	if err := run(t, tmp, "-p", "demo", "project", "check", "--no-fetch"); exitCode(err) != 1 {
+		t.Errorf("check must exit 1 on errors: %v", err)
+	}
+	if err := run(t, tmp, "-p", "demo", "sync", "--no-pull"); err != nil {
+		t.Fatal(err)
+	}
+
+	// project del: refused with pending work, then the workspace only.
+	if err := os.WriteFile(filepath.Join(ws, "code/lib/NEW"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t, tmp, "project", "del", "demo", "-y"); err == nil || !strings.Contains(err.Error(), "code/lib") {
+		t.Fatalf("del with untracked work in code/lib: %v", err)
+	}
+	if err := run(t, tmp, "project", "del", "demo", "-y", "--force"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(ws); err == nil {
+		t.Error("workspace not deleted")
+	}
+	if _, err := os.Stat(filepath.Join(root, "demo", "private")); err != nil {
+		t.Error("init.dirs must be kept without --all")
+	}
+	if err := run(t, tmp, "project", "new", "demo", "-y"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t, tmp, "-p", "demo", "project", "del", "--all", "-y", "--force"); err != nil { // never committed: --force
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "demo")); err == nil {
+		t.Error("project directory left after --all")
+	}
+}
+
+func TestOpenAgentArgs(t *testing.T) {
+	isolateGit(t)
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "projects")
+	t.Setenv("WP_ROOT", root)
+	t.Setenv("WP_AGENT", "myagent")
+	if err := run(t, tmp, "project", "new", "demo", "-y"); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"oa", "demo", "--print", "--", "--continue"},
+		{"-p", "demo", "oa", "--print", "--", "--continue"},
+		{"project", "agent", "demo", "--print", "--", "--continue"},
+	} {
+		if err := run(t, tmp, args...); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if err := run(t, tmp, "oa", "a", "b"); err == nil {
+		t.Error("two projects accepted")
+	}
+}
+
+func TestRootFlag(t *testing.T) {
+	isolateGit(t)
+	tmp := t.TempDir()
+	t.Setenv("WP_ROOT", filepath.Join(tmp, "from-env"))
+	other := filepath.Join(tmp, "other")
+	if err := run(t, tmp, "--root", other, "project", "new", "demo", "-y"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(other, "demo", "workspace", ".wp.yaml")); err != nil {
+		t.Fatalf("--root ignored: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "from-env", "demo")); err == nil {
+		t.Error("$WP_ROOT used despite --root")
+	}
+	if err := run(t, tmp, "--root", other, "-p", "demo", "st"); err != nil {
+		t.Errorf("-p with --root: %v", err)
+	}
+	if err := run(t, tmp, "-p", "demo", "st"); err == nil {
+		t.Error("project found outside --root/$WP_ROOT")
+	}
+}
+
+func TestProjectNameRequired(t *testing.T) {
+	isolateGit(t)
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "projects")
+	t.Setenv("WP_ROOT", root)
+	if err := run(t, tmp, "project", "new", "demo", "-y"); err != nil {
+		t.Fatal(err)
+	}
+	ws := filepath.Join(root, "demo", "workspace")
+	if names := projectNames(); len(names) != 1 || names[0] != "demo" {
+		t.Fatalf("projectNames = %v", names)
+	}
+	// Without the name, the project disappears from the CLI.
+	if err := os.WriteFile(filepath.Join(ws, ".wp.yaml"), []byte("branch: main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if names := projectNames(); len(names) != 0 {
+		t.Errorf("unnamed project listed: %v", names)
+	}
+	if err := run(t, tmp, "-p", "demo", "st"); err == nil || !strings.Contains(err.Error(), "project: demo") {
+		t.Errorf("-p on an unnamed project: %v", err)
+	}
+	w, err := workspace.LoadAt(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reports, _ := check.Run(w, check.Options{})
+	found := false
+	for _, f := range reports[0].Findings {
+		found = found || f.Code == "project"
+	}
+	if !found {
+		t.Error("check does not report the missing project name")
 	}
 }

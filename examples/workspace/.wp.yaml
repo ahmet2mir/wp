@@ -1,11 +1,12 @@
 # Complete workspace manifest: <project>/workspace/.wp.yaml.
 #
 # Its presence marks the workspace root (wp walks up from the current
-# directory to find it). Only `project` is written by `wp init`; every other
+# directory to find it). Only `project` is written by `wp project new`; every other
 # key overrides ~/.config/wp/config.yaml for this project only.
 
-# Project name, used for {project} in remote patterns and by templates
-# (.Project). Default: the name of the project directory.
+# Project name (required): wp only knows a project through it (wp project
+# list, -p, wp o, completion). Also {project} in remote patterns and .Project
+# in templates.
 project: infrapi
 
 # Scalars replace the user value. remote is the pattern of new repositories,

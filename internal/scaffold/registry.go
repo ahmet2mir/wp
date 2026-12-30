@@ -21,6 +21,9 @@ type Registry struct {
 	Sources []Source
 	// Update downloads remote templates again instead of using the cache.
 	Update bool
+	// Searched lists the template directories looked at, existing or not,
+	// for the not-found error.
+	Searched []string
 }
 
 // DirSource returns a Source for dir when it exists.
@@ -82,7 +85,10 @@ func (r *Registry) Find(name string) (*Template, error) {
 			return Load(name, s.Origin, sub)
 		}
 	}
-	return nil, fmt.Errorf("template %q not found (see `wp templates`)", name)
+	if len(r.Searched) > 0 {
+		return nil, fmt.Errorf("template %q not found in %s (see `wp template list`)", name, strings.Join(r.Searched, ", "))
+	}
+	return nil, fmt.Errorf("template %q not found (see `wp template list`)", name)
 }
 
 // Entry describes a template in List.

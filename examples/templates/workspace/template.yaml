@@ -1,4 +1,4 @@
-description: Workspace skeleton rendered by wp init
+description: Workspace skeleton rendered by wp project new
 # .remote and .branch come from ~/.config/wp/config.yaml (wp config).
 questions:
   - name: description

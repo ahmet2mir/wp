@@ -41,22 +41,22 @@ func newOpenCmd() *cobra.Command {
 
 A program cannot change the directory of the shell that started it, so:
 
-  - with the shell function of "wp shell" (recommended), wp open does a
+  - with the shell function of "wp shell" (recommended), wp o does a
     real cd in the current shell:
         eval "$(wp shell)"        # in ~/.bashrc or ~/.zshrc
         wp o infrapi
 
-  - without it, wp open starts a sub-shell in the workspace ($SHELL;
+  - without it, wp o starts a sub-shell in the workspace ($SHELL;
     pwsh, powershell or cmd on Windows); "exit" comes back.
 
   wp o .                    # the root of the current workspace
   wp o infrapi --path       # only print the directory
 
-To run the agent there instead, use wp oa (wp open-agent).`,
-		Args:              cobra.ExactArgs(1),
+To run the agent there instead, use wp oa (wp project agent).`,
+		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeProjects,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			wsDir, ws, err := resolveProject(args[0])
+			wsDir, ws, err := resolveProject(projectName(args))
 			if err != nil {
 				return err
 			}
@@ -73,7 +73,7 @@ To run the agent there instead, use wp oa (wp open-agent).`,
 		},
 	}
 	cmd.Flags().BoolVar(&pathOnly, "path", false, "print the workspace directory (used by the wp shell function)")
-	cmd.Flags().BoolVar(&noCheck, "no-check", false, "skip the quick wp check summary")
+	cmd.Flags().BoolVar(&noCheck, "no-check", false, "skip the quick status summary")
 	return cmd
 }
 
@@ -84,15 +84,23 @@ func newOpenAgentCmd() *cobra.Command {
 		Aliases:           []string{"oa"},
 		Short:             "Run the agent (claude...) in a project workspace",
 		Long:              openAgentLong,
-		Args:              cobra.MinimumNArgs(1),
+		Args:              cobra.ArbitraryArgs,
 		ValidArgsFunction: completeProjects,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return openAgent(args[0], args[1:], opts)
+			// wp oa [project] [-- agent args]: the project is before "--".
+			before, extra := args, []string(nil)
+			if dash := cmd.ArgsLenAtDash(); dash >= 0 {
+				before, extra = args[:dash], args[dash:]
+			}
+			if len(before) > 1 {
+				return fmt.Errorf("one project at most, agent arguments go after --")
+			}
+			return openAgent(projectName(before), extra, opts)
 		},
 	}
 	cmd.Flags().StringVarP(&opts.agent, "agent", "a", "", "named agent of the user config (agents:)")
 	cmd.Flags().StringVarP(&opts.exec, "exec", "x", "", `command to run instead of the agent (e.g. "codex"), split on spaces`)
-	cmd.Flags().BoolVar(&opts.noCheck, "no-check", false, "skip the quick wp check summary")
+	cmd.Flags().BoolVar(&opts.noCheck, "no-check", false, "skip the quick status summary")
 	cmd.Flags().BoolVar(&opts.print, "print", false, "print the directory and the command instead of running them")
 	return cmd
 }
@@ -117,6 +125,18 @@ The agent command is, first match wins: --exec, --agent, $WP_AGENT, the
 
 WP_PROJECT and WP_WORKSPACE are exported to the command.`
 
+// projectName is the project of open/agent: the argument, else --project,
+// else "." (the current workspace).
+func projectName(args []string) string {
+	switch {
+	case len(args) > 0:
+		return args[0]
+	case g.project != "":
+		return g.project
+	}
+	return "."
+}
+
 // resolveProject returns the workspace directory of a project name ("."
 // for the current workspace) and its loaded configuration (nil when the
 // workspace has no .wp.yaml).
@@ -132,13 +152,11 @@ func resolveProject(name string) (string, *workspace.Workspace, error) {
 		if err := validName(name); err != nil {
 			return "", nil, err
 		}
-		wsDir = filepath.Join(defaultRoot(), name, "workspace")
-		if _, err := os.Stat(wsDir); err != nil {
-			return "", nil, fmt.Errorf("no project %q in %s (create it: wp init %s)", name, defaultRoot(), name)
+		dir, err := workspace.FindProject(defaultRoot(), name)
+		if err != nil {
+			return "", nil, err
 		}
-	}
-	if _, err := os.Stat(filepath.Join(wsDir, workspace.ManifestName)); err != nil {
-		return wsDir, nil, nil
+		wsDir = dir
 	}
 	ws, err := workspace.LoadAt(wsDir)
 	return wsDir, ws, err
@@ -232,23 +250,16 @@ func checkSummary(ws *workspace.Workspace) {
 	if len(errs)+len(warns) == 0 {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "%s %s, %s (details: wp check)\n", bold("wp check:"),
+	fmt.Fprintf(os.Stderr, "%s %s, %s (details: wp st)\n", bold("status:"),
 		red(fmt.Sprintf("%d error(s)", len(errs))), yellow(fmt.Sprintf("%d warning(s)", len(warns))))
 }
 
 // projectNames lists the projects of the root directory.
 func projectNames() []string {
-	entries, err := os.ReadDir(defaultRoot())
-	if err != nil {
-		return nil
-	}
-	var names []string
-	for _, e := range entries {
-		if e.IsDir() {
-			if _, err := os.Stat(filepath.Join(defaultRoot(), e.Name(), "workspace")); err == nil {
-				names = append(names, e.Name())
-			}
-		}
+	projects, _ := workspace.ListProjects(defaultRoot())
+	names := make([]string, 0, len(projects))
+	for _, p := range projects {
+		names = append(names, p.Name)
 	}
 	return names
 }
@@ -257,21 +268,33 @@ func newProjectsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "projects",
 		Short: "List the projects of the root directory",
-		Args:  cobra.NoArgs,
+		Long: `List the projects of the root directory: the <dir>/workspace whose
+.wp.yaml declares a project name ("project: <name>"). The name is required
+for a project to be known to wp (list, -p, open, completion); directories
+without one are reported below the table.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			t := &table{}
-			t.add(dim("PROJECT"), dim("REPOS"), dim("WORKSPACE"))
-			for _, n := range projectNames() {
-				dir := filepath.Join(defaultRoot(), n, "workspace")
-				repos := dim("not a wp workspace")
-				if ws, err := workspace.LoadAt(dir); err == nil {
-					if r, err := ws.Repos(); err == nil {
-						repos = fmt.Sprint(len(r))
+			projects, skipped := workspace.ListProjects(defaultRoot())
+			if len(projects) > 0 {
+				t := &table{}
+				t.add("PROJECT", "REPOS", "WORKSPACE")
+				for _, p := range projects {
+					repos := "-"
+					if ws, err := workspace.LoadAt(p.Workspace); err == nil {
+						if r, err := ws.Repos(); err == nil {
+							repos = fmt.Sprint(len(r))
+						}
 					}
+					t.add(bold(p.Name), repos, dim(p.Workspace))
 				}
-				t.add(bold(n), repos, dim(dir))
+				t.print()
+			} else {
+				fmt.Printf("no project in %s\n", defaultRoot())
 			}
-			t.print()
+			for _, d := range skipped {
+				fmt.Printf("  %s %s: no project name in workspace/%s, not listed (add \"project: <name>\")\n",
+					badge("skip"), d, workspace.ManifestName)
+			}
 			return nil
 		},
 	}

@@ -28,13 +28,13 @@ workspace/
 git clone --recurse-submodules <this repository> {{ .Project }}/workspace
 cd {{ .Project }}/workspace
 wp sync      # clone missing submodules, fast-forward clean repositories
-wp check     # every repository declared, present and in sync
+wp project check     # every repository declared, present and in sync
 ```
 
 ## Adding a repository
 
 ```sh
-wp add code my-service --url git@gitlab.example.com:{{ .Project }}/my-service.git
-wp add chart my-service          # scaffold a new chart from its template
-wp templates                     # available templates
+wp repo add code my-service --url git@gitlab.example.com:{{ .Project }}/my-service.git
+wp repo add chart my-service          # scaffold a new chart from its template
+wp template list                     # available templates
 ```

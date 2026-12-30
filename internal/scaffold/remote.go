@@ -88,7 +88,7 @@ func (r RemoteSpec) Cached() bool {
 
 // Fetch returns the local directory of the template, downloading it when it
 // is not cached yet, or again when update is set: the cache is only
-// refreshed on demand (`wp templates --update`).
+// refreshed on demand (`wp template update`).
 func (r RemoteSpec) Fetch(ctx context.Context, update bool) (string, error) {
 	dst := r.cachePath()
 	if _, err := os.Stat(dst); err == nil && !update {

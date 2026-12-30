@@ -33,7 +33,7 @@ func (w *Workspace) CommitFile(rel string) string {
 	return filepath.Join(w.CommitsDir(), name+".txt")
 }
 
-// PendingMessage is a prepared message waiting for `wp commit`.
+// PendingMessage is a prepared message waiting for `wp c`.
 type PendingMessage struct {
 	Path string // repository path, "." for the workspace; "" when unknown
 	File string // absolute path of the message

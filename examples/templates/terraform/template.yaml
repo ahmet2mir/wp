@@ -2,9 +2,9 @@
 # feature, a reference for writing your own (copy it to
 # ~/.config/wp/templates/<name> or <workspace>/.wp/templates/<name>).
 #
-#   wp templates terraform          # show the questions
-#   wp add terraform network        # ask them
-#   wp add terraform network -y --set provider=vsphere --set environments=dev,prod
+#   wp template show terraform          # show the questions
+#   wp repo add terraform network        # ask them
+#   wp repo add terraform network -y --set provider=vsphere --set environments=dev,prod
 #
 # Files: only *.tmpl are rendered (suffix dropped), others are copied as is.
 # Paths are always rendered: a path rendering an empty segment is skipped

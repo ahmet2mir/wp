@@ -83,7 +83,7 @@ func newConfigCmd() *cobra.Command {
 			if err := os.WriteFile(path, assets.UserConfig, 0o644); err != nil {
 				return err
 			}
-			fmt.Printf("%s %s\n", green("create"), path)
+			fmt.Printf("%s %s\n", badge("create"), path)
 			return nil
 		},
 	}
@@ -120,6 +120,12 @@ func newConfigCmd() *cobra.Command {
 			return err
 		},
 	}
-	cmd.AddCommand(initCmd, editCmd)
+	showCmd := &cobra.Command{
+		Use:   "show",
+		Short: "Show the effective configuration (the default)",
+		Args:  cobra.NoArgs,
+		RunE:  cmd.RunE,
+	}
+	cmd.AddCommand(showCmd, initCmd, editCmd)
 	return cmd
 }

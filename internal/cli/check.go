@@ -9,55 +9,107 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ahmet2mir/wp/internal/check"
+	"github.com/ahmet2mir/wp/internal/ui"
 )
 
-func newCheckCmd() *cobra.Command {
-	var (
-		fetch    bool
-		jsonOut  bool
-		quiet    bool
-		strict   bool
-		jobs     int
-		recorded bool
-	)
-	cmd := &cobra.Command{
-		Use:     "check",
-		Aliases: []string{"status", "st"},
-		Short:   "Check that every repository is declared, present and in sync",
-		Long: `Check the workspace and each of its repositories:
+// statusOptions are shared by project status and project check.
+type statusOptions struct {
+	jsonOut  bool
+	quiet    bool
+	jobs     int
+	recorded bool
+}
 
-  error  orphan       git repository not declared in .gitmodules
+func (o *statusOptions) bind(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&o.jsonOut, "json", false, "JSON output")
+	cmd.Flags().BoolVarP(&o.quiet, "quiet", "q", false, "only show repositories with warnings or errors")
+	cmd.Flags().IntVarP(&o.jobs, "jobs", "j", 8, "parallel git processes")
+	cmd.Flags().BoolVar(&o.recorded, "recorded", false, "report submodules whose HEAD is not the commit recorded by the workspace")
+}
+
+const findingsHelp = `  error  orphan       git repository not declared in .gitmodules
          missing      submodule declared but not checked out
          url          origin differs from the .gitmodules URL
   warn   dirty        uncommitted changes
-         ahead/behind/diverged against the upstream (use --fetch for fresh data)
-         no-upstream, no-origin, no-commit, layout (outside the kinds)
-  info   untracked, stash, detached HEAD, pointer (--recorded)
+         ahead/behind/diverged against the upstream
+         no-upstream, no-origin, no-commit, layout (outside the kinds), remote
+  info   untracked, stash, detached HEAD, message, pointer (--recorded)`
+
+// runStatus checks the workspace and prints the reports; it returns the
+// worst level found.
+func runStatus(o *statusOptions, fetch bool) (check.Level, error) {
+	ws, err := loadWorkspace()
+	if err != nil {
+		return check.OK, err
+	}
+	var reports []*check.Report
+	run := func() error {
+		reports, err = check.Run(ws, check.Options{Fetch: fetch, Jobs: o.jobs, Recorded: o.recorded})
+		return err
+	}
+	if fetch && !o.jsonOut {
+		err = ui.Spin("fetching and checking", run)
+	} else {
+		err = run()
+	}
+	if err != nil {
+		return check.OK, err
+	}
+	worst := check.OK
+	for _, r := range reports {
+		if l := r.Level(); l > worst {
+			worst = l
+		}
+	}
+	if o.jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return worst, enc.Encode(reports)
+	}
+	printReports(reports, o.quiet)
+	return worst, nil
+}
+
+func newStatusCmd() *cobra.Command {
+	o := &statusOptions{}
+	cmd := &cobra.Command{
+		Use:     "status",
+		Aliases: []string{"st"},
+		Short:   "Show the state of every repository (local, no network)",
+		Long: `Show the workspace and each repository: branch, sync state against the
+last fetch, changes and findings. Local only, always exits 0: use
+"wp project check" for a fresh, validating run (CI).
+
+` + findingsHelp,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, err := runStatus(o, false)
+			return err
+		},
+	}
+	o.bind(cmd)
+	return cmd
+}
+
+func newCheckCmd() *cobra.Command {
+	o := &statusOptions{}
+	var (
+		noFetch bool
+		strict  bool
+	)
+	cmd := &cobra.Command{
+		Use:   "check",
+		Short: "Validate the workspace: fetch, then fail on errors (CI)",
+		Long: `Fetch every repository, then check the workspace and each repository:
+
+` + findingsHelp + `
 
 Exit code: 0 when clean, 1 on errors, 2 on warnings with --strict.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ws, err := loadWorkspace()
+			worst, err := runStatus(o, !noFetch)
 			if err != nil {
 				return err
-			}
-			reports, err := check.Run(ws, check.Options{Fetch: fetch, Jobs: jobs, Recorded: recorded})
-			if err != nil {
-				return err
-			}
-			worst := check.OK
-			for _, r := range reports {
-				if l := r.Level(); l > worst {
-					worst = l
-				}
-			}
-			if jsonOut {
-				enc := json.NewEncoder(os.Stdout)
-				enc.SetIndent("", "  ")
-				if err := enc.Encode(reports); err != nil {
-					return err
-				}
-			} else {
-				printReports(reports, quiet)
 			}
 			switch {
 			case worst == check.Error:
@@ -68,12 +120,9 @@ Exit code: 0 when clean, 1 on errors, 2 on warnings with --strict.`,
 			return nil
 		},
 	}
-	cmd.Flags().BoolVarP(&fetch, "fetch", "f", false, "git fetch every repository before checking")
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "JSON output")
-	cmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "only show repositories with warnings or errors")
+	o.bind(cmd)
+	cmd.Flags().BoolVar(&noFetch, "no-fetch", false, "do not fetch first (use the last fetched state)")
 	cmd.Flags().BoolVar(&strict, "strict", false, "exit 2 on warnings")
-	cmd.Flags().IntVarP(&jobs, "jobs", "j", 8, "parallel git processes")
-	cmd.Flags().BoolVar(&recorded, "recorded", false, "report submodules whose HEAD is not the commit recorded by the workspace")
 	return cmd
 }
 
@@ -121,7 +170,7 @@ func printReports(reports []*check.Report, quiet bool) {
 	for _, r := range reports {
 		for _, f := range r.Findings {
 			if f.Level >= check.Warn {
-				details = append(details, fmt.Sprintf("  %s %s: %s", levelColor(f.Level, f.Level.String()), r.Path, f.Message))
+				details = append(details, fmt.Sprintf("  %s %s: %s", badge(f.Level.String()), r.Path, f.Message))
 			}
 		}
 	}

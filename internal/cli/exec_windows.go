@@ -29,7 +29,7 @@ func replaceProcess(bin string, argv, env []string) error {
 	return nil
 }
 
-// defaultShell is the interactive shell `wp open` starts without the shell
+// defaultShell is the interactive shell `wp o` starts without the shell
 // function: PowerShell 7 (pwsh), Windows PowerShell, else %ComSpec% (cmd).
 func defaultShell() []string {
 	for _, sh := range []string{"pwsh.exe", "powershell.exe"} {

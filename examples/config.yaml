@@ -13,12 +13,12 @@
 #   < this file < <project>/workspace/.wp.yaml
 #   (and for `wp oa`: < $WP_AGENT < -a <name> < -x <command>)
 
-# Directory holding the projects: `wp init <name>` creates <root>/<name>,
+# Directory holding the projects: `wp project new <name>` creates <root>/<name>,
 # `wp o <name>` goes to <root>/<name>/workspace. $WP_ROOT wins.
 # Default: ~/workspaces/projects
 root: ~/workspaces/projects
 
-# `wp init <project>` always creates <root>/<project>/workspace/ (the git
+# `wp project new <project>` always creates <root>/<project>/workspace/ (the git
 # superproject agents start in), then:
 #   dirs      directories created next to workspace/ (never shown to agents
 #             when the workspace template denies them, see
@@ -40,12 +40,12 @@ agents:
   codex: codex
   shell: [bash, -l]
 
-# Origin of the repositories created by `wp add` (and the default remote of
-# the workspace repository asked by `wp init`). Placeholders:
+# Origin of the repositories created by `wp repo add` (and the default remote of
+# the workspace repository asked by `wp project new`). Placeholders:
 #   {project}  project name      {kind}  kind name      {name}  repository name
 # {name} is required (without it every new repository would get the same
 # origin); this is not the URL of a workspace. No spaces allowed. Default: none (new repositories have no origin and are
-# registered later with `wp adopt`).
+# registered later with `wp repo adopt`).
 remote: "git@gitlab.example.com:{project}/{name}.git"
 
 # Branch of new repositories (and of the workspace). Default: main
@@ -59,30 +59,30 @@ template_dirs:
   - templates-extra      # = ~/.config/wp/templates-extra (relative to this file)
 
 # File whose block between the wp:repos markers lists the submodules, kept up
-# to date by wp add, adopt, mv and sync (and wp agent). Default: none
+# to date by wp repo add, adopt, mv and sync (and wp project refresh). Default: none
 agent_file: AGENT.md
 
 # Directory of the prepared commit messages, one per repository
-# (code/gw -> code-gw.txt), committed by `wp commit`. Default: .commits
+# (code/gw -> code-gw.txt), committed by `wp c`. Default: .commits
 commits_dir: .commits
 
-# Nested repositories `wp check` must not report as orphans, in every
+# Nested repositories `wp project check` must not report as orphans, in every
 # workspace. Paths relative to the workspace; glob patterns allowed.
 ignore:
   - extras/*
 
-# Kinds: `wp add <kind> <name>` creates <path>/<name>.
+# Kinds: `wp repo add <kind> <name>` creates <path>/<name>.
 #   path         directory of the repositories, relative to the workspace (required)
-#   template     template scaffolded by `wp add` without -t; empty = empty
+#   template     template scaffolded by `wp repo add` without -t; empty = empty
 #                repository. A name (template dirs), ./dir, or a remote source
 #                fetched with go-getter (Terraform module syntax), cached in
-#                ~/.cache/wp/templates until `wp templates --update`:
+#                ~/.cache/wp/templates until `wp template update`:
 #                  git@gitlab.example.com:templates/all.git//chart?ref=v1.2.0
 #                  github.com/org/wp-templates//go
 #   remote       remote pattern for this kind, overrides `remote`
-#   description  shown by `wp list --kinds`
-# A workspace adds or replaces kinds by name. Without any kind, wp add has
-# nothing to create and wp check does not check the layout.
+#   description  shown by `wp repo list --kinds`
+# A workspace adds or replaces kinds by name. Without any kind, wp repo add has
+# nothing to create and wp project check does not check the layout.
 kinds:
   code:
     path: code

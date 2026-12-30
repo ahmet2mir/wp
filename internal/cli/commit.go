@@ -70,7 +70,7 @@ commits.
 				dir := filepath.Join(ws.Root, filepath.FromSlash(p.Path))
 				if !noAdd {
 					if _, err := git.Run(dir, "add", "-A"); err != nil {
-						fmt.Printf("  %s %v\n", red("error"), err)
+						fmt.Printf("  %s %v\n", badge("error"), err)
 						failed++
 						continue
 					}
@@ -80,7 +80,7 @@ commits.
 					commitArgs = append(commitArgs, "--edit")
 				}
 				if err := git.RunStream(dir, commitArgs...); err != nil {
-					fmt.Printf("  %s commit failed, message kept in %s\n", red("error"), relPath(ws, p.File))
+					fmt.Printf("  %s commit failed, message kept in %s\n", badge("error"), relPath(ws, p.File))
 					failed++
 					continue
 				}
@@ -112,7 +112,7 @@ func commitTargets(ws *workspace.Workspace, pending []workspace.PendingMessage, 
 		known = append(known, p)
 	}
 	if len(orphans) > 0 {
-		fmt.Fprintf(os.Stderr, "%s no repository for %s\n", yellow("warn"), strings.Join(orphans, ", "))
+		fmt.Fprintf(os.Stderr, "%s no repository for %s\n", badge("warn"), strings.Join(orphans, ", "))
 	}
 
 	if len(args) == 0 && !all {
@@ -167,7 +167,7 @@ func commitTargets(ws *workspace.Workspace, pending []workspace.PendingMessage, 
 		}
 	}
 	for p := range want {
-		fmt.Fprintf(os.Stderr, "%s no message for %s (expected %s)\n", yellow("warn"), p, relPath(ws, ws.CommitFile(p)))
+		fmt.Fprintf(os.Stderr, "%s no message for %s (expected %s)\n", badge("warn"), p, relPath(ws, ws.CommitFile(p)))
 	}
 	return out, nil
 }

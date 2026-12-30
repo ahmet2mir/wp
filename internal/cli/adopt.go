@@ -21,11 +21,11 @@ func newAdoptCmd() *cobra.Command {
 		Use:   "adopt [path...]",
 		Short: "Register nested git repositories as submodules",
 		Long: `Register git repositories found in the workspace but missing from
-.gitmodules (the "orphan" repositories of wp check). Without argument every
+.gitmodules (the "orphan" repositories of wp project check). Without argument every
 orphan is adopted. The origin remote becomes the submodule URL.
 
 This is how an existing tree of plain clones becomes a submodule workspace:
-  wp init && wp adopt --absorb`,
+  wp project new && wp repo adopt --absorb`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ws, err := loadWorkspace()
 			if err != nil {
@@ -45,7 +45,7 @@ This is how an existing tree of plain clones becomes a submodule workspace:
 			failed := 0
 			for _, rel := range targets {
 				if err := adopt(ws, rel, url, absorb, dryRun); err != nil {
-					fmt.Printf("  %s %s: %v\n", red("skip"), rel, err)
+					fmt.Printf("  %s %s: %v\n", badge("skip"), rel, err)
 					failed++
 				}
 			}
@@ -145,13 +145,13 @@ func adopt(ws *workspace.Workspace, rel, url string, absorb, dryRun bool) error 
 		note = yellow(" (outside the kinds of " + workspace.ManifestName + ")")
 	}
 	if dryRun {
-		fmt.Printf("  %s %s <- %s%s\n", blue("would adopt"), rel, url, note)
+		fmt.Printf("  %s %s <- %s%s\n", badge("would")+" adopt", rel, url, note)
 		return nil
 	}
 	if _, err := git.Run(ws.Root, addArgs...); err != nil {
 		return err
 	}
-	fmt.Printf("  %s %s <- %s%s\n", green("adopt"), rel, url, note)
+	fmt.Printf("  %s %s <- %s%s\n", badge("adopt"), rel, url, note)
 	if absorb {
 		if _, err := git.Run(ws.Root, "submodule", "absorbgitdirs", "--", rel); err != nil {
 			return err

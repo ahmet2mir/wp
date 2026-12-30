@@ -11,8 +11,11 @@
       "Edit(../trash/**)",
       "Bash(git commit:*)",
       "Bash(git push:*)",
-      "Bash(wp commit:*)",
-      "Bash(wp c:*)"
+      "Bash(wp c:*)",
+      "Bash(wp project commit:*)",
+      "Bash(wp project c:*)",
+      "Bash(wp p commit:*)",
+      "Bash(wp p c:*)"
     ]
   }
 }

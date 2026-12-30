@@ -22,9 +22,9 @@ type Settings struct {
 	// <workspace>/.wp/templates, the user and the built-in templates.
 	// Relative paths are relative to the file declaring them.
 	TemplateDirs []string `yaml:"template_dirs,omitempty"`
-	// Kinds map `wp add <kind> <name>` to <path>/<name> and a template.
+	// Kinds map `wp repo add <kind> <name>` to <path>/<name> and a template.
 	Kinds map[string]Kind `yaml:"kinds,omitempty"`
-	// Ignore lists paths (relative to the workspace) that `wp check` must not
+	// Ignore lists paths (relative to the workspace) that `wp project check` must not
 	// report as orphan repositories.
 	Ignore []string `yaml:"ignore,omitempty"`
 	// Agent is the command `wp oa <project>` (open-agent) runs in the workspace.
@@ -37,7 +37,7 @@ type Settings struct {
 	CommitsDir string `yaml:"commits_dir,omitempty"`
 }
 
-// InitSettings tune `wp init`; user configuration only.
+// InitSettings tune `wp project new`; user configuration only.
 type InitSettings struct {
 	// Dirs are created next to workspace/ in the project directory.
 	Dirs []string `yaml:"dirs,omitempty"`
@@ -72,7 +72,7 @@ type UserConfig struct {
 	Root string `yaml:"root,omitempty"`
 	// Agents are named alternatives: `wp oa <project> -a <name>`.
 	Agents map[string]Command `yaml:"agents,omitempty"`
-	// Init tunes `wp init`.
+	// Init tunes `wp project new`.
 	Init     InitSettings `yaml:"init,omitempty"`
 	Settings `yaml:",inline"`
 }

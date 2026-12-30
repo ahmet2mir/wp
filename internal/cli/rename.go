@@ -26,12 +26,12 @@ moved with git mv and the submodule name follows (.gitmodules section,
 .git/modules directory), as if it had been added under the new name. Its
 pending commit message is renamed too.
 
-  wp rename code/old new
-  wp rename old new --url git@gitlab.example.com:group/new.git   # renamed upstream too
+  wp repo rename code/old new
+  wp repo rename old new --url git@gitlab.example.com:group/new.git   # renamed upstream too
 
 --url updates .gitmodules and the origin of the submodule; the remote
-repository itself is never touched. To change the kind, use wp mv.
-Nothing is committed: describe it in the workspace message, then wp commit.`,
+repository itself is never touched. To change the kind, use wp repo mv.
+Nothing is committed: describe it in the workspace message, then wp c.`,
 		Args: cobra.ExactArgs(2),
 		ValidArgsFunction: func(cmd *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 			ws, err := loadWorkspace()
@@ -56,7 +56,7 @@ Nothing is committed: describe it in the workspace message, then wp commit.`,
 			}
 			name := args[1]
 			if err := validName(name); err != nil {
-				return fmt.Errorf("%w (a name, not a path: use wp mv to change the kind)", err)
+				return fmt.Errorf("%w (a name, not a path: use wp repo mv to change the kind)", err)
 			}
 			if url != "" && strings.ContainsAny(url, " \t\n") {
 				return fmt.Errorf("invalid URL %q", url)
@@ -71,7 +71,7 @@ Nothing is committed: describe it in the workspace message, then wp commit.`,
 					return fmt.Errorf("%s already exists", dst)
 				}
 			}
-			fmt.Printf("%s %s -> %s", blue("rename"), src, bold(dst))
+			fmt.Printf("%s %s -> %s", badge("rename"), src, bold(dst))
 			if url != "" {
 				fmt.Printf(" %s", dim(url))
 			}
@@ -115,10 +115,10 @@ Nothing is committed: describe it in the workspace message, then wp commit.`,
 			if ok, err := ws.UpdateAgent(); err != nil {
 				return err
 			} else if ok {
-				fmt.Printf("  %s %s repository table\n", green("update"), ws.Config.AgentFile)
+				fmt.Printf("  %s %s repository table\n", badge("update"), ws.Config.AgentFile)
 			}
-			fmt.Printf("  %s staged in the workspace: describe it in %s, then wp commit\n",
-				dim("next"), relPath(ws, ws.CommitFile(".")))
+			fmt.Printf("  %s staged in the workspace: describe it in %s, then wp c\n",
+				badge("next"), relPath(ws, ws.CommitFile(".")))
 			return nil
 		},
 	}
@@ -128,7 +128,7 @@ Nothing is committed: describe it in the workspace message, then wp commit.`,
 }
 
 // alignSubmoduleName renames the submodule oldName to its path rel (the
-// name wp add gives): .gitmodules and .git/config sections, the
+// name wp repo add gives): .gitmodules and .git/config sections, the
 // .git/modules directory and the gitdir/worktree links between them.
 func alignSubmoduleName(ws *workspace.Workspace, oldName, rel string) error {
 	if oldName == rel {
@@ -200,10 +200,10 @@ func moveCommitMessage(ws *workspace.Workspace, src, dst string) {
 		return
 	}
 	if fileExists(to) {
-		fmt.Printf("  %s %s kept: %s already exists\n", yellow("warn"), relPath(ws, from), relPath(ws, to))
+		fmt.Printf("  %s %s kept: %s already exists\n", badge("warn"), relPath(ws, from), relPath(ws, to))
 		return
 	}
 	if err := os.Rename(from, to); err == nil {
-		fmt.Printf("  %s %s -> %s\n", green("message"), relPath(ws, from), relPath(ws, to))
+		fmt.Printf("  %s %s -> %s\n", badge("message"), relPath(ws, from), relPath(ws, to))
 	}
 }

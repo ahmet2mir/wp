@@ -100,8 +100,8 @@ func TestLayoutHint(t *testing.T) {
 	w := &Workspace{Config: Config{Settings: Defaults()}}
 	w.Config.Kinds = testKinds()
 	cases := map[string]string{
-		"deploy/chart/infrapi": "wp mv deploy/chart/infrapi chart (-> deploy/charts/infrapi)",
-		"ci":                   "wp mv ci ci/<name>",
+		"deploy/chart/infrapi": "wp repo mv deploy/chart/infrapi chart (-> deploy/charts/infrapi)",
+		"ci":                   "wp repo mv ci ci/<name>",
 		"stuff/odd":            `add a kind with path "stuff"`,
 	}
 	for rel, want := range cases {
@@ -130,5 +130,42 @@ func TestRemoteProblems(t *testing.T) {
 	w.Config.Remote = ""
 	if w.RemoteProblem("code") != "" {
 		t.Error("no remote is not a problem")
+	}
+}
+
+func TestListAndFindProjects(t *testing.T) {
+	root := t.TempDir()
+	mk := func(dir, manifest string) {
+		t.Helper()
+		ws := filepath.Join(root, dir, "workspace")
+		if err := os.MkdirAll(ws, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if manifest != "" {
+			if err := os.WriteFile(filepath.Join(ws, ManifestName), []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mk("infrapi", "project: infrapi\n")
+	mk("old-dir", "project: renamed\n")
+	mk("noname", "branch: main\n")
+	mk("nomanifest", "")
+
+	projects, skipped := ListProjects(root)
+	if len(projects) != 2 || projects[0].Name != "infrapi" || projects[1].Name != "renamed" {
+		t.Errorf("projects = %+v", projects)
+	}
+	if len(skipped) != 2 {
+		t.Errorf("skipped = %v", skipped)
+	}
+	if ws, err := FindProject(root, "renamed"); err != nil || filepath.Base(filepath.Dir(ws)) != "old-dir" {
+		t.Errorf("FindProject(renamed) = %s %v", ws, err)
+	}
+	if _, err := FindProject(root, "noname"); err == nil || !strings.Contains(err.Error(), "project: noname") {
+		t.Errorf("FindProject(noname) = %v", err)
+	}
+	if _, err := FindProject(root, "missing"); err == nil {
+		t.Error("missing project found")
 	}
 }

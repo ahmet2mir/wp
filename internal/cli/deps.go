@@ -13,6 +13,7 @@ import (
 
 	"github.com/ahmet2mir/wp/internal/deps"
 	"github.com/ahmet2mir/wp/internal/git"
+	"github.com/ahmet2mir/wp/internal/ui"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
@@ -36,14 +37,14 @@ dependencies. Supported: go (go get -u -t ./... && go mod tidy, then
 go mod vendor when vendored). Every go.mod of a repository is handled, each
 module on its own (GOWORK=off).
 
-  wp deps                   # every repository
-  wp deps gateway tool      # some repositories (name, path or kind/name)
-  wp deps -k code --check   # only list available updates
-  wp deps --patch --test    # patch releases only, then go build && go test
+  wp repo deps                   # every repository
+  wp repo deps gateway tool      # some repositories (name, path or kind/name)
+  wp repo deps -k code --check   # only list available updates
+  wp repo deps --patch --test    # patch releases only, then go build && go test
 
 Nothing is committed: for each updated repository the commit message is
 written to .commits/<repository>.txt, or appended to the message already
-pending there (--no-message to skip); review it, then wp commit.
+pending there (--no-message to skip); review it, then wp c.
 
 A module whose go.mod or go.sum has uncommitted changes is skipped unless
 --force. Major versions are never upgraded.`,
@@ -69,6 +70,7 @@ A module whose go.mod or go.sum has uncommitted changes is skipped unless
 
 			var updated, failed, skipped, found int
 			var messages []string
+			var checkRows [][]string
 			for _, r := range repos {
 				repoDir := filepath.Join(ws.Root, filepath.FromSlash(r.Path))
 				if !git.IsRepo(repoDir) {
@@ -81,21 +83,29 @@ A module whose go.mod or go.sum has uncommitted changes is skipped unless
 						dir := filepath.Join(repoDir, filepath.FromSlash(mod))
 						label := fmt.Sprintf("%s %s", dim(eco.Name()), bold(path.Join(r.Path, mod)))
 						if check {
-							outdated, err := eco.Outdated(ctx, dir)
-							if err != nil {
-								fmt.Printf("%s %s\n  %s\n", red("✗"), label, firstLine(err))
+							var outdated []deps.Dependency
+							err := ui.Spin("checking "+path.Join(r.Path, mod), func() error {
+								var err error
+								outdated, err = eco.Outdated(ctx, dir)
+								return err
+							})
+							project := path.Join(r.Path, mod)
+							switch {
+							case err != nil:
+								checkRows = append(checkRows, []string{red("✗"), project, eco.Name(), red(firstLine(err)), "", ""})
 								failed++
-								continue
+							case len(outdated) == 0:
+								checkRows = append(checkRows, []string{green("✓"), project, eco.Name(), dim("up to date"), "", ""})
+							default:
+								for i, d := range outdated {
+									icon, name := yellow("!"), project
+									if i > 0 {
+										icon, name = "", ""
+									}
+									checkRows = append(checkRows, []string{icon, name, eco.Name(), d.Path, d.From, green(d.To)})
+								}
+								updated++
 							}
-							if len(outdated) == 0 {
-								fmt.Printf("%s %s %s\n", green("✓"), label, dim("up to date"))
-								continue
-							}
-							fmt.Printf("%s %s %s\n", yellow("!"), label, yellow(fmt.Sprintf("%d update(s)", len(outdated))))
-							for _, d := range outdated {
-								fmt.Printf("    %s\n", d)
-							}
-							updated++
 							continue
 						}
 						if dirty := dirtyFiles(repoDir, mod, eco.Files()); len(dirty) > 0 && !force {
@@ -104,9 +114,20 @@ A module whose go.mod or go.sum has uncommitted changes is skipped unless
 							continue
 						}
 						fmt.Printf("%s %s\n", blue("»"), label)
-						changes, err := eco.Update(ctx, dir, opts)
+						var changes []deps.Dependency
+						update := func() error {
+							var err error
+							changes, err = eco.Update(ctx, dir, opts)
+							return err
+						}
+						var err error
+						if verbose {
+							err = update() // the commands print their output
+						} else {
+							err = ui.Spin("updating "+path.Join(r.Path, mod), update)
+						}
 						if err != nil {
-							fmt.Printf("  %s %s\n", red("error"), firstLine(err))
+							fmt.Printf("  %s %s\n", badge("error"), firstLine(err))
 							failed++
 							continue
 						}
@@ -123,9 +144,12 @@ A module whose go.mod or go.sum has uncommitted changes is skipped unless
 					if err != nil {
 						return err
 					}
-					fmt.Printf("  %s %s (%s)\n", green("message"), relPath(ws, file), state)
+					fmt.Printf("  %s %s (%s)\n", badge("message"), relPath(ws, file), state)
 					messages = append(messages, relPath(ws, file))
 				}
+			}
+			if len(checkRows) > 0 {
+				ui.PrintTable([]string{"", "PROJECT", "ECO", "DEPENDENCY", "CURRENT", "LATEST"}, checkRows)
 			}
 			switch {
 			case found == 0:
@@ -136,9 +160,9 @@ A module whose go.mod or go.sum has uncommitted changes is skipped unless
 				fmt.Printf("\n%d project(s): %s, %d skipped, %s\n", found,
 					green(fmt.Sprintf("%d updated", updated)), skipped, red(fmt.Sprintf("%d failed", failed)))
 				if len(messages) > 0 {
-					fmt.Println(dim("review the diffs and " + strings.Join(messages, ", ") + ", then: wp commit"))
+					fmt.Println(dim("review the diffs and " + strings.Join(messages, ", ") + ", then: wp c"))
 				} else if updated > 0 {
-					fmt.Println(dim("review: wp foreach -- git diff --stat"))
+					fmt.Println(dim("review: wp repo exec -- git diff --stat"))
 				}
 			}
 			if failed > 0 {

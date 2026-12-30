@@ -1,71 +1,37 @@
 package cli
 
 import (
-	"fmt"
-	"os"
-	"strings"
+	"github.com/charmbracelet/x/ansi"
 
-	"github.com/ahmet2mir/wp/internal/scaffold"
+	"github.com/ahmet2mir/wp/internal/ui"
 )
 
-var colorEnabled = os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb" && scaffold.IsTerminal(os.Stdout)
+// Colour helpers, rendered by lipgloss (plain text outside a terminal).
+func red(s string) string    { return ui.Red(s) }
+func green(s string) string  { return ui.Green(s) }
+func yellow(s string) string { return ui.Yellow(s) }
+func blue(s string) string   { return ui.Blue(s) }
+func dim(s string) string    { return ui.Dim(s) }
+func bold(s string) string   { return ui.Bold(s) }
 
-func paint(code, s string) string {
-	if !colorEnabled {
-		return s
-	}
-	return "\033[" + code + "m" + s + "\033[0m"
-}
+// badge is a fixed-width coloured action label ("create", "warn"...).
+func badge(verb string) string { return ui.Badge(verb) }
 
-func red(s string) string    { return paint("31", s) }
-func green(s string) string  { return paint("32", s) }
-func yellow(s string) string { return paint("33", s) }
-func blue(s string) string   { return paint("34", s) }
-func dim(s string) string    { return paint("2", s) }
-func bold(s string) string   { return paint("1", s) }
-
-// table prints left-aligned columns; cells may contain ANSI colors.
+// table collects rows; the first row added is the header. It prints a
+// rounded lipgloss table in a terminal, aligned columns otherwise.
 type table struct {
-	rows [][]string
+	headers []string
+	rows    [][]string
 }
 
-func (t *table) add(cells ...string) { t.rows = append(t.rows, cells) }
-
-func visibleLen(s string) int {
-	n, esc := 0, false
-	for _, r := range s {
-		switch {
-		case r == '\033':
-			esc = true
-		case esc && r == 'm':
-			esc = false
-		case !esc:
-			n++
+func (t *table) add(cells ...string) {
+	if t.headers == nil {
+		for _, c := range cells {
+			t.headers = append(t.headers, ansi.Strip(c))
 		}
+		return
 	}
-	return n
+	t.rows = append(t.rows, cells)
 }
 
-func (t *table) print() {
-	var widths []int
-	for _, row := range t.rows {
-		for i, c := range row {
-			if i >= len(widths) {
-				widths = append(widths, 0)
-			}
-			if l := visibleLen(c); l > widths[i] {
-				widths[i] = l
-			}
-		}
-	}
-	for _, row := range t.rows {
-		var b strings.Builder
-		for i, c := range row {
-			b.WriteString(c)
-			if i < len(row)-1 {
-				b.WriteString(strings.Repeat(" ", widths[i]-visibleLen(c)+2))
-			}
-		}
-		fmt.Println(strings.TrimRight(b.String(), " "))
-	}
-}
+func (t *table) print() { ui.PrintTable(t.headers, t.rows) }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/ahmet2mir/wp/internal/check"
 	"github.com/ahmet2mir/wp/internal/git"
+	"github.com/ahmet2mir/wp/internal/ui"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
@@ -38,7 +39,9 @@ local branches and commits are never reset.`,
 				return err
 			}
 			if !noPull {
-				printSync(".", fastForward(ws.Root))
+				var status string
+				_ = ui.Spin("fetching the workspace", func() error { status = fastForward(ws.Root); return nil })
+				printSync(".", status)
 			}
 			if _, err := git.Run(ws.Root, "submodule", "sync", "--quiet"); err != nil {
 				return err
@@ -54,14 +57,17 @@ local branches and commits are never reset.`,
 					present = append(present, r)
 					continue
 				}
-				fmt.Printf("  %s %s\n", blue("clone"), r.Path)
-				if err := git.RunStream(ws.Root, "submodule", "update", "--init", "--", r.Path); err != nil {
-					fmt.Printf("  %s %s: clone failed\n", red("error"), r.Path)
+				if err := ui.Spin("cloning "+r.Path, func() error {
+					_, err := git.Run(ws.Root, "submodule", "update", "--init", "--", r.Path)
+					return err
+				}); err != nil {
+					fmt.Printf("  %s %s: %s\n", badge("error"), r.Path, firstLine(err))
 					continue
 				}
+				fmt.Printf("  %s %s\n", badge("clone"), r.Path)
 				if r.Branch != "" {
 					if _, err := git.Run(dir, "checkout", "--quiet", r.Branch); err != nil {
-						fmt.Printf("  %s %s: %v\n", yellow("warn"), r.Path, err)
+						fmt.Printf("  %s %s: %v\n", badge("warn"), r.Path, err)
 					}
 				}
 			}
@@ -69,18 +75,21 @@ local branches and commits are never reset.`,
 				return nil
 			}
 			results := make([]string, len(present))
-			sem := make(chan struct{}, max(jobs, 1))
-			var wg sync.WaitGroup
-			for i, r := range present {
-				wg.Add(1)
-				sem <- struct{}{}
-				go func() {
-					defer wg.Done()
-					defer func() { <-sem }()
-					results[i] = fastForward(filepath.Join(ws.Root, filepath.FromSlash(r.Path)))
-				}()
-			}
-			wg.Wait()
+			_ = ui.Spin(fmt.Sprintf("fetching %d repositories", len(present)), func() error {
+				sem := make(chan struct{}, max(jobs, 1))
+				var wg sync.WaitGroup
+				for i, r := range present {
+					wg.Add(1)
+					sem <- struct{}{}
+					go func() {
+						defer wg.Done()
+						defer func() { <-sem }()
+						results[i] = fastForward(filepath.Join(ws.Root, filepath.FromSlash(r.Path)))
+					}()
+				}
+				wg.Wait()
+				return nil
+			})
 			for i, r := range present {
 				printSync(r.Path, results[i])
 			}
@@ -140,7 +149,7 @@ func printSync(path, status string) {
 	case strings.HasPrefix(status, "skip"):
 		label = yellow("skip ")
 	case strings.HasPrefix(status, "error"):
-		label = red("error")
+		label = badge("error")
 	}
 	fmt.Printf("  %s %s %s\n", label, path, dim(status))
 }

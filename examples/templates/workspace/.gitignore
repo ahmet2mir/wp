@@ -1,4 +1,4 @@
-# Prepared commit messages, committed by `wp commit` (see AGENT.md)
+# Prepared commit messages, committed by `wp c` (see AGENT.md)
 /.commits/
 .claude/settings.local.json
 .DS_Store
