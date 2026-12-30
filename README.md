@@ -208,7 +208,7 @@ A program cannot change the directory of its parent shell: without help
 | **`wp project`** (`p`) | |
 | `new [project\|path]` | Create `<project>/workspace/` (`git init`), the `init.dirs` next to it, render `init.template` into it (else only `.wp.yaml`) and a directory per kind. On an existing project only missing files are written. |
 | `get <url> [project]` | Clone an existing workspace into `<root>/<project>/workspace` with its submodules (on their tracked branch) and the `init.dirs`; the name comes from the URL (`…/infrapi/workspace.git` → `infrapi`) or `.wp.yaml`; a repository without `.wp.yaml` gets one, to commit. |
-| `list` (`ls`) | List the projects of the root directory. |
+| `list` (`ls`) | List the projects of the root directory: repositories, origin of the workspace, path. |
 | `open [project]` (`o`) | Go to the project workspace: a real `cd` with the `wp shell` function, a sub-shell otherwise; `--path` prints the directory. |
 | `agent [project...] [-- args]` (`oa`) | Run the default agent (or `-a <name>`) after a one-line status summary: a command `exec`'d in the workspace, or a container holding only the workspaces (several with `-p a -p b`). See [Agents](#agents). |
 | `status` (`st`) | Branch, sync state, changes and findings of every repository; local, no network, always exits 0. |

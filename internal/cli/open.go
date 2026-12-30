@@ -12,6 +12,7 @@ import (
 
 	"github.com/ahmet2mir/wp/internal/check"
 	"github.com/ahmet2mir/wp/internal/container"
+	"github.com/ahmet2mir/wp/internal/git"
 	"github.com/ahmet2mir/wp/internal/workspace"
 )
 
@@ -381,7 +382,8 @@ func newProjectsCmd() *cobra.Command {
 		Use:   "projects",
 		Short: "List the projects of the root directory",
 		Long: `List the projects of the root directory: the <dir>/workspace whose
-.wp.yaml declares a project name ("project: <name>"). The name is required
+.wp.yaml declares a project name ("project: <name>"), with the number of
+repositories and the origin of the workspace. The name is required
 for a project to be known to wp (list, -p, open, completion); directories
 without one are reported below the table, and so are the conflicting names:
 a name declared by several workspaces, or the directory name of another
@@ -392,7 +394,7 @@ project.`,
 			conflicts := workspace.Conflicts(defaultRoot(), projects)
 			if len(projects) > 0 {
 				t := &table{}
-				t.add("PROJECT", "REPOS", "WORKSPACE")
+				t.add("PROJECT", "REPOS", "REMOTE", "WORKSPACE")
 				for _, p := range projects {
 					repos := "-"
 					if ws, err := workspace.LoadAt(p.Workspace); err == nil {
@@ -404,7 +406,11 @@ project.`,
 					if _, ok := conflicts[p.Workspace]; ok {
 						name = yellow(p.Name)
 					}
-					t.add(name, repos, dim(p.Workspace))
+					remote := git.RemoteURL(p.Workspace, "origin")
+					if remote == "" {
+						remote = "-"
+					}
+					t.add(name, repos, remote, dim(p.Workspace))
 				}
 				t.print()
 			} else {

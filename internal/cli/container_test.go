@@ -3,6 +3,7 @@ package cli
 import (
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -130,7 +131,13 @@ agents:
 	if err := os.WriteFile(filepath.Join(wsB, ".wp.yaml"), []byte("project: infrapi\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := exec.Command("git", "-C", wsA, "remote", "add", "origin", "git@example.com:infrapi/workspace.git").Run(); err != nil {
+		t.Fatal(err)
+	}
 	out, _ = stdout(t, tmp, "project", "list")
+	if !strings.Contains(out, "git@example.com:infrapi/workspace.git") {
+		t.Errorf("project list does not show the remote: %s", out)
+	}
 	if !strings.Contains(out, `warn    `+filepath.Join(root, "puppet")+`: project "infrapi" is also declared by `+wsA+` (fix: "project: puppet"`) {
 		t.Errorf("project list does not warn: %s", out)
 	}
